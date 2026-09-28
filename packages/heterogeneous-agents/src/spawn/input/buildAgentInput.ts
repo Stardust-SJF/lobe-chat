@@ -46,13 +46,6 @@ const collectText = (blocks: AgentContentBlock[]): string =>
     .filter((t) => t.length > 0)
     .join('\n\n');
 
-const buildCursorInput = (blocks: AgentContentBlock[]): AgentInputPlan => {
-  if (blocks.some(isImageBlock)) {
-    throw new Error('Cursor CLI does not support image input.');
-  }
-  return { args: [], stdin: collectText(blocks) };
-};
-
 const buildClaudeCompatibleStdin = async (
   blocks: AgentContentBlock[],
   options: BuildAgentInputOptions,
@@ -139,15 +132,12 @@ const buildOpenCodeInput = async (
   };
 };
 
-const buildPiInput = async (
-  blocks: AgentContentBlock[],
-  options: BuildAgentInputOptions,
-): Promise<AgentInputPlan> => {
-  const imagePaths = await resolvePathInputImagePaths(blocks, options);
-  return {
-    args: imagePaths.map((imagePath) => `@${imagePath}`),
-    stdin: collectText(blocks),
-  };
+const buildPiInput = async (): Promise<AgentInputPlan> => {
+  // pi runs exclusively over the RPC transport (PiRpcSession /
+  // createPiRpcAgentHandle) — the legacy `--mode json` stdin input is gone.
+  throw new Error(
+    'pi runs over the RPC transport only — use PiRpcSession / createPiRpcAgentHandle',
+  );
 };
 
 const buildKimiCodeInput = (blocks: AgentContentBlock[]): AgentInputPlan => {
@@ -184,7 +174,6 @@ const buildQoderInput = async (
  *
  * - `amp` / `claude-code` / `codebuddy`: stream-json on stdin with text + base64 image content blocks
  * - `codex`: raw text on stdin + repeatable `--image <path>` flags
- * - `cursor`: raw text passed as a positional argument; images are unsupported
  * - `opencode`: raw text on stdin + repeatable `--file <path>` flags
  * - `pi`: raw text on stdin + repeatable `@<path>` arguments
  * - `qoder`: stream-json text on stdin + repeatable `--attachment <path>` flags
@@ -208,9 +197,6 @@ export const buildAgentInput = async (
     case 'codex': {
       return buildCodexInput(blocks, options);
     }
-    case 'cursor': {
-      return buildCursorInput(blocks);
-    }
     case 'kimi-code': {
       return buildKimiCodeInput(blocks);
     }
@@ -218,7 +204,7 @@ export const buildAgentInput = async (
       return buildOpenCodeInput(blocks, options);
     }
     case 'pi': {
-      return buildPiInput(blocks, options);
+      return buildPiInput();
     }
     case 'qoder': {
       return buildQoderInput(blocks, options);

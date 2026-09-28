@@ -253,23 +253,6 @@ describe('buildAgentInput', () => {
     });
   });
 
-  describe('cursor', () => {
-    it('passes v1 text input through and explicitly rejects images', async () => {
-      await expect(buildAgentInput('cursor', 'hello')).resolves.toEqual({
-        args: [],
-        stdin: 'hello',
-      });
-      await expect(
-        buildAgentInput('cursor', [
-          {
-            source: { data: PNG_BYTES.toString('base64'), mediaType: 'image/png', type: 'base64' },
-            type: 'image',
-          },
-        ]),
-      ).rejects.toThrow('Cursor CLI does not support image input.');
-    });
-  });
-
   describe('opencode', () => {
     it('uses raw text stdin and repeatable --file flags', async () => {
       const filePath = path.join(tmp, 'opencode.png');
@@ -300,31 +283,10 @@ describe('buildAgentInput', () => {
   });
 
   describe('pi', () => {
-    it('uses raw text stdin and @path image arguments', async () => {
-      const filePath = path.join(tmp, 'pi input.png');
-      await writeFile(filePath, PNG_BYTES);
-      const plan = await buildAgentInput('pi', [
-        { text: 'first', type: 'text' },
-        { source: { path: filePath, type: 'path' }, type: 'image' },
-        { text: 'second', type: 'text' },
-      ]);
-
-      expect(plan).toEqual({ args: [`@${filePath}`], stdin: 'first\n\nsecond' });
-    });
-
-    it('materializes base64 images through the shared path-input helper', async () => {
-      const plan = await buildAgentInput(
-        'pi',
-        [
-          {
-            source: { data: PNG_BYTES.toString('base64'), mediaType: 'image/png', type: 'base64' },
-            type: 'image',
-          },
-        ],
-        { cacheDir: tmp },
+    it('rejects the legacy stdin/args input — pi is RPC-only', async () => {
+      await expect(buildAgentInput('pi', [{ text: 'first', type: 'text' }])).rejects.toThrow(
+        /RPC transport only/,
       );
-      expect(plan.args).toHaveLength(1);
-      expect(plan.args[0]).toMatch(/^@.*\.png$/);
     });
   });
 
