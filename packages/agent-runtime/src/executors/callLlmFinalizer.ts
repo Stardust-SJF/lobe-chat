@@ -287,6 +287,15 @@ const buildFinalState = ({
   // are rehydrated into display groups before the next runtime step.
   newState.metadata = { ...newState.metadata, workAssistantMessageId: assistantMessageId };
   newState.toolCallRepeatGuard = toolCallRepeatGuard;
+  const turn = output.nativeSearchTurn;
+  if (
+    turn &&
+    output.finishReason !== 'abort' &&
+    turn.calls.every((id) => output.toolCalls.some((call) => call.id === id))
+  ) {
+    // Each entry is size-limited by the protocol adapter. Keep the operation checkpoint bounded.
+    newState.nativeSearchHistory = [...(newState.nativeSearchHistory ?? []), turn].slice(-8);
+  }
   newState.messages.push({
     content: output.content,
     id: assistantMessageId,

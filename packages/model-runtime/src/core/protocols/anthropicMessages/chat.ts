@@ -14,6 +14,12 @@ import type { AnthropicCompatibleFactoryOptions } from '../../anthropicCompatibl
 import type { AnthropicCompatibleRuntimeContext } from '../../anthropicCompatible/context';
 import { readableFromAsyncIterable } from '../../streams/protocol';
 import {
+  captureNativeSearch,
+  nativeSearchScope,
+  observeNativeSearch,
+  restoreNativeSearch,
+} from '../nativeSearchReplay';
+import {
   initializeAnthropicDiagnostics,
   observeAnthropicStream,
   recordAnthropicNonStreamingResponse,
@@ -70,6 +76,23 @@ export const chatViaMessages = async (
     isAlwaysThinkingClaudeModel(requestPayload.model)
   ) {
     delete (requestPayload as { thinking?: unknown }).thinking;
+  }
+
+  const replay = options?.nativeSearchReplay;
+  const scope = await nativeSearchScope(
+    replay,
+    'messages',
+    runtime.id,
+    requestPayload.model,
+    runtime.baseURL,
+    runtime._options.apiKey ?? runtime._options.authToken,
+  );
+  if (scope && replay?.history.length) {
+    requestPayload.messages = requestPayload.messages.map((message) =>
+      message.role === 'assistant' && Array.isArray(message.content)
+        ? { ...message, content: restoreNativeSearch(message.content, replay, scope, 'messages') }
+        : message,
+    );
   }
 
   const shouldDebugChatCompletion = factory.debug?.chatCompletion?.() ?? false;
@@ -150,6 +173,7 @@ export const chatViaMessages = async (
             });
     }
 
+    if (replay && scope) prod = observeNativeSearch(prod, replay, scope, 'messages');
     return StreamingResponse(
       factory.chatCompletion?.handleStream
         ? factory.chatCompletion.handleStream(prod, {
@@ -170,6 +194,7 @@ export const chatViaMessages = async (
     options?.signal,
   );
 
+  captureNativeSearch(replay, scope, 'messages', (response as Anthropic.Message).content);
   const stream = transformMessageToStream(response as Anthropic.Message);
 
   const streamingResponse = StreamingResponse(

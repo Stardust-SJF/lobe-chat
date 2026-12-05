@@ -3,6 +3,7 @@ import type {
   ModelReasoning,
   ModelTokensUsage,
   ModelUsage,
+  NativeSearchTurn,
   ResolveToolActivationContext,
   ToolActivationPlan,
 } from '@lobechat/types';
@@ -245,6 +246,11 @@ export interface ChatMethodOptions {
   headers?: Record<string, any>;
   /** Metadata passed to hooks (billing, tracing, etc.) */
   metadata?: Record<string, unknown>;
+  /** Private to the current agent operation and attempt. Never sent as a provider option. */
+  nativeSearchReplay?: {
+    captured?: NativeSearchTurn;
+    history: NativeSearchTurn[];
+  };
   /** Request-scoped pricing context for model-bank pricing lookups. */
   pricingContext?: ModelPricingContext;
   /**

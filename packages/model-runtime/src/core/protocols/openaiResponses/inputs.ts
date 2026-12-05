@@ -1,6 +1,6 @@
 import type OpenAI from 'openai';
 
-import type { OpenAIChatMessage, UserMessageContentPart } from '../../../types';
+import type { ChatMethodOptions, OpenAIChatMessage, UserMessageContentPart } from '../../../types';
 import { resolveScopedSignature } from '../../../utils/signatureScope';
 import {
   convertMessageContent,
@@ -8,10 +8,12 @@ import {
   isInternalThinkingContentPart,
   type OpenAICompatibleContentPart,
 } from '../../contextBuilders/openai';
+import { restoreNativeSearch } from '../nativeSearchReplay';
 import { buildAnchoredToolItems, type ResponsesToolAnchors } from './toolAnchoring';
 import { collectToolCallPairing } from './toolPairing';
 
 export interface ConvertOpenAIResponseInputsOptions extends ConvertMessageContentOptions {
+  nativeSearchReplay?: ChatMethodOptions['nativeSearchReplay'];
   /** Tools to declare inside the conversation, at the message that introduced them. */
   toolAnchors?: ResponsesToolAnchors;
 }
@@ -101,6 +103,15 @@ export const convertOpenAIResponseInputs = async (
           ? message.tool_calls.filter((tool) => !!tool.id && pairedToolOutputIds.has(tool.id))
           : message.tool_calls;
 
+        const text =
+          typeof message.content === 'string'
+            ? message.content
+            : message.content
+                ?.filter((part) => part.type === 'text')
+                .map((part) => part.text)
+                .join('');
+        if (text) items.push({ role: 'assistant', content: text });
+
         toolCalls.forEach((tool) => {
           const identity = {
             call_id: tool.id,
@@ -122,7 +133,12 @@ export const convertOpenAIResponseInputs = async (
           );
         });
 
-        return items;
+        return restoreNativeSearch(
+          items,
+          options?.nativeSearchReplay,
+          options?.reasoningSignatureScope?.fingerprint,
+          'responses',
+        );
       }
 
       if (message.role === 'tool') {

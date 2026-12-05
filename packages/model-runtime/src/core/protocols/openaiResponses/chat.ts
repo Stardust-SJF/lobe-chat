@@ -22,6 +22,7 @@ import {
 } from '../../openaiCompatible/providerDiagnostics';
 import { resolveModelSamplingParameters } from '../../parameterResolver';
 import { readableFromAsyncIterable } from '../../streams/protocol';
+import { captureNativeSearch, observeNativeSearch } from '../nativeSearchReplay';
 import type { OpenAIStreamOptions } from '../openaiChatCompletions/stream';
 import { convertOpenAIResponseInputs } from './inputs';
 import { transformResponseAPIToStream } from './nonStreamToStream';
@@ -81,7 +82,10 @@ export const chatViaResponses = async (
     ? splitAnchoredTools(inputMessages, tools, { strictToolPairing: true })
     : { anchored: undefined, requestTools: tools };
 
+  const replay = options?.nativeSearchReplay;
+  const scope = reasoningSignatureScope?.fingerprint;
   const input = await convertOpenAIResponseInputs(inputMessages, {
+    nativeSearchReplay: replay,
     forceImageBase64: factory.chatCompletion?.forceImageBase64,
     forceVideoBase64: factory.chatCompletion?.forceVideoBase64,
     provider: runtime.id,
@@ -132,6 +136,20 @@ export const chatViaResponses = async (
   } as ResponseCreateParamsWithPromptCacheKey;
   const preparedRequest = runtime.prepareResponsesRequest(postPayload, usageModel);
   const requestPayload = preparedRequest.payload;
+  if (
+    replay &&
+    requestPayload.tools?.some(
+      (tool) => tool.type === 'web_search' || tool.type === 'web_search_preview',
+    )
+  ) {
+    requestPayload.include = [
+      ...new Set([
+        ...(requestPayload.include ?? []),
+        'web_search_call.action.sources',
+        'reasoning.encrypted_content',
+      ] as const),
+    ];
+  }
   const providerResponseDiagnostics = initializeOpenAIDiagnostics({
     apiMode: 'responses',
     diagnostics: options?.diagnostics,
@@ -203,6 +221,7 @@ export const chatViaResponses = async (
             });
     }
 
+    if (replay && scope) prod = observeNativeSearch(prod, replay, scope, 'responses');
     return StreamingResponse(OpenAIResponsesStream(prod, { ...streamOptions, inputStartAt }), {
       headers: options?.headers,
     });
@@ -215,6 +234,7 @@ export const chatViaResponses = async (
     debugResponse(response);
   }
 
+  captureNativeSearch(replay, scope, 'responses', (response as OpenAI.Responses.Response).output);
   await recordOpenAIResponsesResponse(
     providerResponseDiagnostics,
     response as OpenAI.Responses.Response,

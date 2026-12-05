@@ -29,6 +29,7 @@ import type {
   FrozenModelFacts,
   LobeAgentChatConfig,
   LobeAgentConfig,
+  NativeSearchTurn,
   RuntimeAdditionalContextFragment,
   SecurityBlacklistConfig,
   SerializedAgentHook,
@@ -516,12 +517,12 @@ export interface AgentState {
    */
   clientLlmWait?: AgentRunClientLlmWait;
   cost: Cost;
-
   /**
    * Optional cost limits configuration.
    * If set, execution will stop when limits are exceeded.
    */
   costLimit?: CostLimit;
+
   // --- Metadata ---
   createdAt: string;
   /**
@@ -573,7 +574,6 @@ export interface AgentState {
    * {@link stepCount}, tool-only runtime iterations do not increase it.
    */
   llmCalls?: number;
-
   /**
    * Optional maximum number of steps allowed.
    * If set, execution will stop with error when exceeded.
@@ -626,6 +626,8 @@ export interface AgentState {
       provider: string;
     };
   };
+
+  nativeSearchHistory?: NativeSearchTurn[];
 
   /**
    * Credentials this run listed once when it was created. A step renders

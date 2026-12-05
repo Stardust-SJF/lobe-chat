@@ -779,6 +779,7 @@ export class ServerLLMTransport implements LLMTransport {
       events: input.events,
       maxAttempts: input.maxAttempts,
       messageCount: chatPayload.messages.length,
+      nativeSearchHistory: input.state.nativeSearchHistory,
       model: input.model,
       modelRuntime,
       onFirstChunk: input.onFirstChunk ?? (() => {}),

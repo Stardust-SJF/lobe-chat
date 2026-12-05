@@ -32,6 +32,14 @@ export interface ImageCitationItem {
   title?: string;
 }
 
+/** Provider-native search evidence from one completed agent step. Local calls are anchors only. */
+export interface NativeSearchTurn {
+  calls: string[];
+  parts: Record<string, any>[];
+  protocol: 'messages' | 'responses';
+  scope: string;
+}
+
 export interface GroundingSearch {
   citations?: CitationItem[];
   imageResults?: ImageCitationItem[];

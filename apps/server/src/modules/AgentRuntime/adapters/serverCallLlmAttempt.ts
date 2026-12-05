@@ -107,6 +107,7 @@ interface CreateServerCallLlmAttemptInput {
   messageCount: number;
   model: string;
   modelRuntime: Pick<ModelRuntime, 'chat' | 'handleChatStreamError'>;
+  nativeSearchHistory?: NonNullable<ChatMethodOptions['nativeSearchReplay']>['history'];
   onFirstChunk: () => void;
   operationLogId: string;
   provider: string;
@@ -208,6 +209,7 @@ export class ServerCallLlmAttempt {
   private readonly imageList: ChatImageItem[] = [];
   private readonly maxAttempts: number;
   private readonly messageCount: number;
+  private readonly nativeSearchReplay: NonNullable<ChatMethodOptions['nativeSearchReplay']>;
   private readonly model: string;
   private readonly modelRuntime: Pick<ModelRuntime, 'chat' | 'handleChatStreamError'>;
   private readonly onFirstChunk: () => void;
@@ -243,6 +245,7 @@ export class ServerCallLlmAttempt {
     events,
     maxAttempts,
     messageCount,
+    nativeSearchHistory,
     model,
     modelRuntime,
     onFirstChunk,
@@ -253,6 +256,7 @@ export class ServerCallLlmAttempt {
     trigger,
     userAgent,
   }: CreateServerCallLlmAttemptInput) {
+    this.nativeSearchReplay = { history: nativeSearchHistory ?? [] };
     this.attempt = attempt;
     this.chatPayload = chatPayload;
     this.getToolActivationContext = getToolActivationContext;
@@ -341,6 +345,7 @@ export class ServerCallLlmAttempt {
 
     const requestStartedAt = Date.now();
     const chatOptions: ChatMethodOptions = {
+      nativeSearchReplay: this.nativeSearchReplay,
       callback: {
         onBase64Image: async ({ image }) => {
           this.onFirstChunk();
@@ -489,6 +494,9 @@ export class ServerCallLlmAttempt {
       contentParts: [...this.streamSink.contentParts],
       finishReason: this.finishReason,
       grounding: this.grounding,
+      ...(this.nativeSearchReplay.captured && {
+        nativeSearchTurn: this.nativeSearchReplay.captured,
+      }),
       hasContentImages: this.streamSink.hasContentImages,
       hasReasoningImages: this.streamSink.hasReasoningImages,
       imageList: [...this.imageList],

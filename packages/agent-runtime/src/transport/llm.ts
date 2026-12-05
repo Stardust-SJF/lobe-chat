@@ -7,6 +7,7 @@ import type {
   ModelPerformance,
   ModelReasoning,
   ModelUsage,
+  NativeSearchTurn,
   OpenAIChatMessage,
 } from '@lobechat/types';
 
@@ -59,6 +60,7 @@ export interface LLMAttemptOutput {
   hasContentImages: boolean;
   hasReasoningImages: boolean;
   imageList: ChatImageItem[];
+  nativeSearchTurn?: NativeSearchTurn;
   observationId?: string;
   /**
    * Prompt-cache lifetime the request asked the provider for, persisted on the

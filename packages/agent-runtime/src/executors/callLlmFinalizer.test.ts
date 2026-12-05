@@ -63,6 +63,30 @@ const createOutput = (overrides: Partial<LLMAttemptOutput> = {}): LLMAttemptOutp
 });
 
 describe('callLlmFinalizer', () => {
+  it('checkpoints native search only for matching calls on a completed tool step', async () => {
+    const turn = { calls: ['call'], parts: [], protocol: 'responses' as const, scope: 'fixture' };
+    const state = AgentRuntime.createInitialState({ messages: [], operationId: 'operation-1' });
+    const run = async (id: string, finishReason: string) =>
+      finalizeCallLlmTurn({
+        assistantMessageId: 'assistant',
+        events: [],
+        host: createHost(),
+        model: 'test',
+        provider: 'test',
+        output: createOutput({
+          finishReason,
+          nativeSearchTurn: turn,
+          toolCalls: [{ id, type: 'function', function: { name: 'renderUI', arguments: '{}' } }],
+        }),
+        shouldReplayAssistantReasoning: false,
+        state,
+      });
+    expect((await run('call', 'tool_calls')).newState.nativeSearchHistory).toEqual([turn]);
+    expect((await run('other', 'tool_calls')).newState.nativeSearchHistory).toBeUndefined();
+    expect((await run('call', 'abort')).newState.nativeSearchHistory).toBeUndefined();
+    expect(state.nativeSearchHistory).toBeUndefined();
+  });
+
   it('retains the final assistant id independently of the rehydrated message shape', async () => {
     const state = AgentRuntime.createInitialState({
       messages: [{ id: 'group-1', role: 'assistantGroup', children: [] }],
