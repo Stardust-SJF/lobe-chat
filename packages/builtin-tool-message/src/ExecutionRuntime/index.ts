@@ -93,4 +93,5 @@ export type {
   BotProviderQuery,
   MessageExecutionRuntimeOptions,
   MessageRuntimeService,
+  MessageSendContext,
 } from './types';

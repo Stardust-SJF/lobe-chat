@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
+
 import type { QQApiClient } from '@lobechat/chat-adapter-qq';
 import debug from 'debug';
 
 import type { BotMessageAttachment } from '../types';
-import { deliverQQMedia, type QQFileAccess } from './deliverMedia';
+import { deliverQQMedia, type QQFileAccess, qqReplyOptions } from './deliverMedia';
 
 const log = debug('bot-platform:qq:send-attachments');
 
@@ -27,11 +29,13 @@ const sendText = async (
   threadType: ThreadType,
   targetId: string,
   text: string,
+  reply?: { msgId: string; msgSeq: number },
 ): Promise<void> => {
   if (!text.trim()) return;
   switch (threadType) {
     case 'group': {
-      await api.sendGroupMessage(targetId, text);
+      if (reply) await api.sendGroupMessage(targetId, text, reply);
+      else await api.sendGroupMessage(targetId, text);
       return;
     }
     case 'guild': {
@@ -71,18 +75,28 @@ export const sendQQAttachments = async (
   attachments: BotMessageAttachment[],
   leadingText?: string,
   access?: QQFileAccess,
+  inboundMessageId?: string,
 ): Promise<number> => {
   const fallbackLines: string[] = [];
   let mediaDelivered = 0;
+  const callId = randomUUID();
+  const replyTo = threadType === 'group' ? inboundMessageId : undefined;
 
   if (supportsRichMedia(threadType)) {
-    for (const att of attachments) {
+    for (const [index, att] of attachments.entries()) {
       if (!att.fetchUrl && att.data === undefined) {
         fallbackLines.push(renderTextLink(att));
         continue;
       }
       try {
-        await deliverQQMedia(api, threadType, targetId, att, access);
+        await deliverQQMedia(
+          api,
+          threadType,
+          targetId,
+          att,
+          access,
+          qqReplyOptions(replyTo, callId, 'attachment:' + index),
+        );
         mediaDelivered += 1;
       } catch (error) {
         log(
@@ -106,9 +120,16 @@ export const sendQQAttachments = async (
     .join('\n\n');
   if (combinedText) {
     try {
-      await sendText(api, threadType, targetId, combinedText);
+      await sendText(
+        api,
+        threadType,
+        targetId,
+        combinedText,
+        qqReplyOptions(replyTo, callId, 'text'),
+      );
     } catch (error) {
       log('sendQQAttachments: text leg failed: %O', error);
+      if (replyTo && !mediaDelivered) throw error;
     }
   }
   return mediaDelivered;

@@ -196,7 +196,9 @@ export interface SendAttachmentFailure {
  */
 export interface SendAttachmentsOutcome {
   attachmentFailures?: SendAttachmentFailure[];
+  attachmentReceipts?: { messageId: string; name?: string; type: SendMessageAttachment['type'] }[];
   attachmentsDelivered?: number;
+  textDelivery?: { messageId: string; status: 'sent' } | { detail: string; status: 'failed' };
 }
 
 export interface SendDirectMessageState extends SendAttachmentsOutcome {

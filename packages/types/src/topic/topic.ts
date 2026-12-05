@@ -71,6 +71,8 @@ export interface ChatTopicWebhookContext {
 
 export interface ChatTopicBotContext {
   applicationId: string;
+  /** Platform message that triggered this run. Only use a live run to infer reply targets. */
+  inboundMessageId?: string;
   /**
    * Whether the sender, not being the owner, sits in a channel whose members
    * may all use the owner's devices (`settings.devicePolicy = 'channel'` +

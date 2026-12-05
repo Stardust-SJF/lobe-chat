@@ -13,7 +13,7 @@ const API_BASE_URL = 'https://api.sgroup.qq.com';
 const MAX_TEXT_LENGTH = 2000;
 
 export class QQApiClient {
-  private readonly appId: string;
+  readonly appId: string;
   private readonly clientSecret: string;
   private cachedToken?: string;
   private tokenExpiresAt = 0;

@@ -113,6 +113,29 @@ describe('sendQQAttachments', () => {
     expect(api.sendGroupMessage.mock.calls[0][1]).toContain('a.png');
   });
 
+  it('binds callback attachments and captions to their inbound group message', async () => {
+    const api = makeApi();
+    await sendQQAttachments(
+      api as any,
+      'group',
+      'gid',
+      [{ fetchUrl: 'https://example.org/art.svg', type: 'file' }],
+      'caption',
+      undefined,
+      'original',
+    );
+    expect(api.sendGroupMedia).toHaveBeenCalledWith('gid', 'fi-group', {
+      msgId: 'original',
+      msgSeq: expect.any(Number),
+    });
+    expect(api.sendGroupMessage).toHaveBeenCalledWith('gid', 'caption', {
+      msgId: 'original',
+      msgSeq: expect.any(Number),
+    });
+    expect(api.sendGroupMedia.mock.calls[0][2].msgSeq).not.toEqual(
+      api.sendGroupMessage.mock.calls[0][2].msgSeq,
+    );
+  });
   it('skips text leg when there is nothing to say', async () => {
     const api = makeApi();
     await sendQQAttachments(api as any, 'group', 'gid', [

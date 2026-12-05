@@ -242,7 +242,10 @@ export const messageRuntime: ServerRuntimeRegistration = {
         platform,
         userId,
       );
-      return createMessageServiceForCredentials(platform, applicationId, credentials, { userId });
+      return createMessageServiceForCredentials(platform, applicationId, credentials, {
+        userId,
+        workspaceId: context.workspaceId,
+      });
     };
 
     const serviceFactories: Record<string, () => Promise<MessageRuntimeService>> =
@@ -335,7 +338,7 @@ export const messageRuntime: ServerRuntimeRegistration = {
           provider.platform,
           provider.applicationId,
           provider.credentials as Record<string, any>,
-          { userId },
+          { userId, workspaceId: provider.workspaceId },
         ),
         settings: {},
       };
@@ -418,7 +421,10 @@ export const messageRuntime: ServerRuntimeRegistration = {
       );
     };
 
-    const service = new MessageDispatcherService(serviceFactories, { resolveRoute });
+    const service = new MessageDispatcherService(serviceFactories, {
+      resolveRoute,
+      runContext: { bot: context.botContext, toolCallId: context.toolCallId },
+    });
 
     /**
      * Bot runs act with the owner's credentials, so whoever talks to the bot in a shared channel

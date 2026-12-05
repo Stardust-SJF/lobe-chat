@@ -290,7 +290,7 @@ class QQGatewayClient implements PlatformClient {
     };
   }
 
-  getMessenger(platformThreadId: string): PlatformMessenger {
+  getMessenger(platformThreadId: string, inboundMessageId?: string): PlatformMessenger {
     const api = new QQApiClient(this.config.applicationId, this.config.credentials.appSecret);
     const applicationId = this.config.applicationId;
     const targetId = extractChatId(platformThreadId);
@@ -299,14 +299,15 @@ class QQGatewayClient implements PlatformClient {
       createMessage: async (content) => {
         const text = messengerContentText(content);
         const attachments = typeof content === 'string' ? undefined : content.attachments;
-        if (attachments?.length) {
+        if (attachments?.length || (inboundMessageId && threadType === 'group')) {
           await sendQQAttachments(
             api,
             threadType,
             targetId,
-            attachments,
+            attachments ?? [],
             text,
             qqFileAccess(this.context.userId, this.context.workspaceId),
+            inboundMessageId,
           );
           return;
         }
@@ -417,7 +418,7 @@ class QQWebhookClient implements PlatformClient {
     };
   }
 
-  getMessenger(platformThreadId: string): PlatformMessenger {
+  getMessenger(platformThreadId: string, inboundMessageId?: string): PlatformMessenger {
     const api = new QQApiClient(this.config.applicationId, this.config.credentials.appSecret);
     const applicationId = this.config.applicationId;
     const targetId = extractChatId(platformThreadId);
@@ -426,14 +427,15 @@ class QQWebhookClient implements PlatformClient {
       createMessage: async (content) => {
         const text = messengerContentText(content);
         const attachments = typeof content === 'string' ? undefined : content.attachments;
-        if (attachments?.length) {
+        if (attachments?.length || (inboundMessageId && threadType === 'group')) {
           await sendQQAttachments(
             api,
             threadType,
             targetId,
-            attachments,
+            attachments ?? [],
             text,
             qqFileAccess(this.context.userId, this.context.workspaceId),
+            inboundMessageId,
           );
           return;
         }

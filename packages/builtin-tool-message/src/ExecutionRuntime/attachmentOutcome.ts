@@ -20,6 +20,23 @@ export const describeAttachmentOutcome = (
   sentLine: string,
 ): { content: string; success: boolean } => {
   const failures = state.attachmentFailures ?? [];
+  if (state.attachmentReceipts) {
+    const lines = state.attachmentReceipts.map(
+      (item) => `Attachment "${item.name ?? item.type}" sent (messageId: ${item.messageId}).`,
+    );
+    lines.push(
+      ...failures.map(
+        (item) => `Attachment "${item.name ?? item.type}" failed: ${item.detail ?? item.reason}.`,
+      ),
+    );
+    if (state.textDelivery?.status === 'sent')
+      lines.push(`Text sent (messageId: ${state.textDelivery.messageId}).`);
+    if (state.textDelivery?.status === 'failed')
+      lines.push('Text failed: ' + state.textDelivery.detail);
+    const success = state.attachmentReceipts.length > 0 || state.textDelivery?.status === 'sent';
+    if (!success) lines.unshift('Nothing was delivered.');
+    return { content: lines.join('\n'), success };
+  }
   if (failures.length === 0) return { content: sentLine, success: true };
 
   const requested = params.attachments?.length ?? failures.length;

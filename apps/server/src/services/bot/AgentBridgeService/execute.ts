@@ -374,11 +374,16 @@ export async function executeWithCallback(
     files?.length ?? 0,
   );
 
+  const runBot =
+    botContext?.platform === 'qq' && userMessage.id
+      ? { ...botContext, inboundMessageId: userMessage.id }
+      : botContext;
+
   // In queue mode, return immediately after startup — hooks handle the rest via webhooks
   if (queueMode) {
     return executeWithHooksQueueMode(deps, thread, userMessage, aiAgentService, {
       agentId,
-      botContext,
+      botContext: runBot,
       botPlatformContext,
       botSender,
       callbackUrl,
@@ -398,7 +403,7 @@ export async function executeWithCallback(
   // In local mode, wrap in a Promise — hook handlers resolve/reject it in-process
   return executeWithHooksLocalMode(deps, thread, aiAgentService, {
     agentId,
-    botContext,
+    botContext: runBot,
     botPlatformContext,
     botSender,
     botSettings: opts.botSettings,

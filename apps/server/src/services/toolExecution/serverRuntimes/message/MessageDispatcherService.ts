@@ -20,6 +20,7 @@ import type {
   ListThreadsParams,
   ListThreadsState,
   MessageRuntimeService,
+  MessageSendContext,
   MessageSendRoute,
   PinMessageParams,
   PinMessageState,
@@ -73,13 +74,15 @@ export class MessageDispatcherService implements MessageRuntimeService {
   private services = new Map<string, MessageRuntimeService>();
   private serviceFactories: Record<string, AsyncServiceFactory>;
   private resolveRoute?: MessageRouteResolver;
+  private runContext?: MessageSendContext;
 
   constructor(
     serviceFactories: Record<string, AsyncServiceFactory>,
-    options: { resolveRoute?: MessageRouteResolver } = {},
+    options: { resolveRoute?: MessageRouteResolver; runContext?: MessageSendContext } = {},
   ) {
     this.serviceFactories = serviceFactories;
     this.resolveRoute = options.resolveRoute;
+    this.runContext = options.runContext;
   }
 
   private async getService(params: MessageRouteParams): Promise<MessageRuntimeService> {
@@ -107,7 +110,11 @@ export class MessageDispatcherService implements MessageRuntimeService {
   // ==================== Core Message Operations ====================
 
   sendMessage = async (params: SendMessageParams): Promise<SendMessageState> => {
-    return (await this.getService(params)).sendMessage(stripRoute(params));
+    const service = await this.getService(params);
+    const payload = stripRoute(params);
+    return params.platform === 'qq' && this.runContext
+      ? service.sendMessage(payload, this.runContext)
+      : service.sendMessage(payload);
   };
 
   readMessages = async (params: ReadMessagesParams): Promise<ReadMessagesState> => {

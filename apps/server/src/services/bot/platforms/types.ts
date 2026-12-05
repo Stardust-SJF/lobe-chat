@@ -415,7 +415,7 @@ export interface PlatformClient {
   getBotNames?: (platformThreadId?: string) => Promise<string[]>;
 
   /** Get a messenger for a specific thread (outbound messaging). */
-  getMessenger: (platformThreadId: string) => PlatformMessenger;
+  getMessenger: (platformThreadId: string, inboundMessageId?: string) => PlatformMessenger;
 
   /**
    * Where the reply to `message` can go, when it sits at the top level of a channel that has

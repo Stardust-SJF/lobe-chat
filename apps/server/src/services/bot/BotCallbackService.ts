@@ -192,6 +192,7 @@ export class BotCallbackService {
         platformThreadId,
         userId,
         workspaceId: body.workspaceId,
+        userMessageId: body.userMessageId,
       });
 
     const entry =
@@ -412,6 +413,7 @@ export class BotCallbackService {
   }
 
   private async createMessenger(params: {
+    userMessageId?: string;
     applicationId: string;
     messengerInstallationKey?: string;
     platform: string;
@@ -477,7 +479,10 @@ export class BotCallbackService {
       userId: row.userId ?? userId,
       workspaceId: row.workspaceId,
     });
-    const messenger = client.getMessenger(platformThreadId);
+    const messenger =
+      platform === 'qq' && params.userMessageId
+        ? client.getMessenger(platformThreadId, params.userMessageId)
+        : client.getMessenger(platformThreadId);
 
     return {
       charLimit,

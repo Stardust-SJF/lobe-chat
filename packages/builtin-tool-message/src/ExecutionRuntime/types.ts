@@ -51,6 +51,16 @@ import type {
 } from '../types';
 import type { MessageImageResolver } from './messageImages';
 
+export interface MessageSendContext {
+  bot?: {
+    applicationId: string;
+    inboundMessageId?: string;
+    platform: string;
+    platformThreadId: string;
+  };
+  toolCallId?: string;
+}
+
 /**
  * Service interface for message operations.
  * Each platform adapter must implement this interface for its supported operations.
@@ -79,7 +89,10 @@ export interface MessageRuntimeService {
   replyToThread: (params: ReplyToThreadParams) => Promise<ReplyToThreadState>;
   searchMessages: (params: SearchMessagesParams) => Promise<SearchMessagesState>;
   sendDirectMessage?: (params: SendDirectMessageParams) => Promise<SendDirectMessageState>;
-  sendMessage: (params: SendMessageParams) => Promise<SendMessageState>;
+  sendMessage: (
+    params: SendMessageParams,
+    context?: MessageSendContext,
+  ) => Promise<SendMessageState>;
   unpinMessage: (params: UnpinMessageParams) => Promise<UnpinMessageState>;
 }
 

@@ -19,6 +19,7 @@ import type {
   ListPinsState,
   ListThreadsParams,
   ListThreadsState,
+  MessageSendContext,
   PinMessageParams,
   PinMessageState,
   ReactToMessageParams,
@@ -40,7 +41,7 @@ import type { QQApiClient } from '@lobechat/chat-adapter-qq';
 import type { MessageRuntimeService } from '@/server/services/toolExecution/serverRuntimes/message/adapters/types';
 import { PlatformUnsupportedError } from '@/server/services/toolExecution/serverRuntimes/message/PlatformUnsupportedError';
 
-import { type QQFileAccess, sendQQToolAttachments } from './deliverMedia';
+import { type QQFileAccess, sendQQToolMessage } from './deliverMedia';
 
 /**
  * Parse channelId into thread type and target ID.
@@ -89,24 +90,13 @@ export class QQMessageService implements MessageRuntimeService {
     private fileAccess?: QQFileAccess,
   ) {}
 
-  sendMessage = async (params: SendMessageParams): Promise<SendMessageState> => {
-    // Note: QQ group/C2C messages (v2 API) require msg_id for passive replies.
-    // Active messages have been disabled since April 2025.
-    // Guild channel messages (v1 API) may still support active sending.
-    // We attempt the send and let the QQ API return specific errors if unsupported.
+  sendMessage = async (
+    params: SendMessageParams,
+    context?: MessageSendContext,
+  ): Promise<SendMessageState> => {
     const { threadType, targetId } = parseChannelId(params.channelId);
-    if (params.attachments?.length && (threadType === 'c2c' || threadType === 'group')) {
-      const result = await sendQQToolAttachments(
-        this.api,
-        threadType,
-        targetId,
-        params.attachments,
-        this.fileAccess,
-        params.replyTo,
-      );
-      if (params.content.trim())
-        await sendQQMessage(this.api, threadType, targetId, params.content);
-      return { ...result, channelId: params.channelId, platform: 'qq' };
+    if (threadType === 'group' || threadType === 'c2c') {
+      return sendQQToolMessage(this.api, threadType, targetId, params, this.fileAccess, context);
     }
     const messageId = await sendQQMessage(this.api, threadType, targetId, params.content);
     return {
