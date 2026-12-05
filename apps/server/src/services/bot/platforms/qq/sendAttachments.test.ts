@@ -82,8 +82,11 @@ describe('sendQQAttachments', () => {
     expect(text).toContain('b.pdf');
   });
 
-  it('data-only attachments fall back to text-link (no public URL)', async () => {
-    const api = makeApi();
+  it('reports an inline upload failure when no fallback URL exists', async () => {
+    const api = {
+      ...makeApi(),
+      uploadMediaBytes: vi.fn().mockRejectedValue(new Error('upload refused')),
+    };
     const n = await sendQQAttachments(api as any, 'group', 'gid', [
       { data: 'aGVsbG8=', name: 'inline.png', type: 'image' },
     ]);
@@ -118,5 +121,21 @@ describe('sendQQAttachments', () => {
     // No leadingText, no fallback lines → no text call
     expect(api.sendGroupMessage).not.toHaveBeenCalled();
     expect(api.sendGroupMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('native QQ attachment delivery', () => {
+  it('sends inline bytes using the native file receipt', async () => {
+    const api = {
+      ...makeApi(),
+      uploadMediaBytes: vi.fn().mockResolvedValue({ file_info: 'native' }),
+    };
+    const count = await sendQQAttachments(api as any, 'c2c', 'u', [
+      { data: 'YWJj', name: 'test.zip', type: 'file' },
+    ]);
+    expect(count).toBe(1);
+    expect(api.uploadMediaBytes).toHaveBeenCalledWith('c2c', 'u', 4, 'test.zip', expect.anything());
+    expect(api.sendC2CMedia).toHaveBeenCalledWith('u', 'native');
+    expect(api.uploadC2CRichMedia).not.toHaveBeenCalled();
   });
 });

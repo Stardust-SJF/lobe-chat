@@ -475,6 +475,7 @@ export class BotCallbackService {
     const client = entry.clientFactory.createClient(config, {
       redisClient: getAgentRuntimeRedisClient() as any,
       userId: row.userId ?? userId,
+      workspaceId: row.workspaceId,
     });
     const messenger = client.getMessenger(platformThreadId);
 

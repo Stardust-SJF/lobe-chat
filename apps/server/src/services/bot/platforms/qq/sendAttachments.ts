@@ -2,32 +2,9 @@ import type { QQApiClient } from '@lobechat/chat-adapter-qq';
 import debug from 'debug';
 
 import type { BotMessageAttachment } from '../types';
+import { deliverQQMedia, type QQFileAccess } from './deliverMedia';
 
 const log = debug('bot-platform:qq:send-attachments');
-
-/**
- * QQ openplatform rich-media file_type enum.
- * 1 = image, 2 = video, 3 = voice, 4 = file
- */
-type QQFileType = 1 | 2 | 3 | 4;
-
-const inferQQFileType = (att: BotMessageAttachment): QQFileType => {
-  switch (att.type) {
-    case 'image': {
-      return 1;
-    }
-    case 'video': {
-      return 2;
-    }
-    case 'audio': {
-      return 3;
-    }
-    case 'file':
-    default: {
-      return 4;
-    }
-  }
-};
 
 const renderTextLink = (att: BotMessageAttachment): string => {
   const name = att.name ?? att.type;
@@ -80,15 +57,9 @@ const sendText = async (
  *
  * Two flavours, chosen by `threadType`:
  *
- * - **`group` / `c2c`** — full rich-media path. For each attachment with a
- *   public HTTPS `fetchUrl`, upload it to get a `file_info` token, then
- *   post a separate `msg_type: 7 (MEDIA)` message. QQ doesn't allow media
- *   + content on the same message, so the text leg ships as its own call.
- * - **`guild` / `dms`** — the channel API requires multipart upload which
- *   isn't implemented here yet; attachments degrade to a text-link line.
- *
- * `data` (base64) attachments also degrade to text-link because QQ's
- * upload API only accepts URLs and this codebase has no staging bucket.
+ * - Group and C2C send owned file bytes or inline data through QQ's upload API.
+ *   Public third-party URLs continue through QQ's URL upload.
+ * - Guild/DMS attachments use the existing text fallback.
  *
  * Returns the number of attachments successfully delivered as media (not
  * text-link fallbacks).
@@ -99,28 +70,19 @@ export const sendQQAttachments = async (
   targetId: string,
   attachments: BotMessageAttachment[],
   leadingText?: string,
+  access?: QQFileAccess,
 ): Promise<number> => {
-  // Text leg first so the conversation reads context → media.
   const fallbackLines: string[] = [];
   let mediaDelivered = 0;
 
   if (supportsRichMedia(threadType)) {
     for (const att of attachments) {
-      if (!att.fetchUrl) {
+      if (!att.fetchUrl && att.data === undefined) {
         fallbackLines.push(renderTextLink(att));
         continue;
       }
       try {
-        const fileType = inferQQFileType(att);
-        const upload =
-          threadType === 'group'
-            ? await api.uploadGroupRichMedia(targetId, fileType, att.fetchUrl)
-            : await api.uploadC2CRichMedia(targetId, fileType, att.fetchUrl);
-        if (threadType === 'group') {
-          await api.sendGroupMedia(targetId, upload.file_info);
-        } else {
-          await api.sendC2CMedia(targetId, upload.file_info);
-        }
+        await deliverQQMedia(api, threadType, targetId, att, access);
         mediaDelivered += 1;
       } catch (error) {
         log(

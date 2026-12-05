@@ -294,6 +294,7 @@ export class GatewayManager {
       appUrl: process.env.APP_URL,
       redisClient: getAgentRuntimeRedisClient() as any,
       userId: provider.userId,
+      workspaceId: provider.workspaceId,
     };
 
     return def.clientFactory.createClient(config, context);

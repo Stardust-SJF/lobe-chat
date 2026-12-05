@@ -559,6 +559,7 @@ export interface BotPlatformRuntimeContext {
   redisClient?: BotPlatformRedisClient;
   registerByToken?: (token: string) => void;
   userId?: string;
+  workspaceId?: string | null;
 }
 
 // --------------- Validation ---------------

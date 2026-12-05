@@ -22,6 +22,7 @@ import { DiscordMessageService } from '@/server/services/bot/platforms/discord/s
 import { FeishuMessageService } from '@/server/services/bot/platforms/feishu/service';
 import { ImessageDesktopBridgeApi } from '@/server/services/bot/platforms/imessage/desktopBridge';
 import { ImessageMessageService } from '@/server/services/bot/platforms/imessage/service';
+import { qqFileAccess } from '@/server/services/bot/platforms/qq/ownedFile';
 import { QQMessageService } from '@/server/services/bot/platforms/qq/service';
 import { SlackApi } from '@/server/services/bot/platforms/slack/api';
 import { SlackMessageService } from '@/server/services/bot/platforms/slack/service';
@@ -58,7 +59,7 @@ export const createMessageServiceForCredentials = (
   platform: string,
   applicationId: string,
   credentials: Record<string, any>,
-  options: { userId?: string } = {},
+  options: { userId?: string; workspaceId?: string | null } = {},
 ): MessageRuntimeService => {
   switch (platform) {
     case 'discord': {
@@ -93,7 +94,10 @@ export const createMessageServiceForCredentials = (
       );
     }
     case 'qq': {
-      return new QQMessageService(new QQApiClient(applicationId, credentials.appSecret));
+      return new QQMessageService(
+        new QQApiClient(applicationId, credentials.appSecret),
+        qqFileAccess(options.userId, options.workspaceId),
+      );
     }
     case 'wechat': {
       return new WechatMessageService(
@@ -148,7 +152,9 @@ export const resolveBotMessageTarget = async (
       provider.platform,
       provider.applicationId,
       provider.credentials as Record<string, any>,
-      options,
+      provider.platform === 'qq'
+        ? { userId: options.userId ?? provider.userId, workspaceId: provider.workspaceId }
+        : options,
     ),
     settings,
   };

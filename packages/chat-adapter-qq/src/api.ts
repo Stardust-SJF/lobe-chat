@@ -6,6 +6,7 @@ import type {
   QQSendMessageResponse,
 } from './types';
 import { QQ_MSG_TYPE } from './types';
+import { type QQFileType, type QQMediaSource, uploadQQMedia } from './uploadMedia';
 
 const AUTH_URL = 'https://bots.qq.com/app/getAppAccessToken';
 const API_BASE_URL = 'https://api.sgroup.qq.com';
@@ -191,16 +192,24 @@ export class QQApiClient {
 
   // ==================== Rich media (openplatform) ====================
 
-  /**
-   * Upload outbound rich media for a group chat. QQ's openplatform path
-   * accepts either a public URL (the server fetches it) or inline bytes;
-   * we use URL-only because hosting base64 inline requires a staging
-   * bucket that this codebase doesn't have yet. Returns a `file_info`
-   * token that must be passed to `sendGroupMedia` to actually deliver
-   * the file in chat.
-   *
-   * @see https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/send-receive/rich-media.html
-   */
+  /** Upload the attachment bytes and return the media receipt for the chosen conversation type. */
+  async uploadMediaBytes(
+    thread: 'group' | 'c2c',
+    target: string,
+    type: QQFileType,
+    name: string,
+    source: QQMediaSource,
+  ) {
+    return uploadQQMedia(
+      (path, body) => this.call('POST', path, body),
+      thread,
+      target,
+      type,
+      name,
+      source,
+    );
+  }
+
   async uploadGroupRichMedia(
     groupOpenId: string,
     fileType: 1 | 2 | 3 | 4,

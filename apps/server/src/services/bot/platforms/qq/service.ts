@@ -29,6 +29,7 @@ import type {
   ReplyToThreadState,
   SearchMessagesParams,
   SearchMessagesState,
+  SendDirectMessageParams,
   SendMessageParams,
   SendMessageState,
   UnpinMessageParams,
@@ -38,6 +39,8 @@ import type { QQApiClient } from '@lobechat/chat-adapter-qq';
 
 import type { MessageRuntimeService } from '@/server/services/toolExecution/serverRuntimes/message/adapters/types';
 import { PlatformUnsupportedError } from '@/server/services/toolExecution/serverRuntimes/message/PlatformUnsupportedError';
+
+import { type QQFileAccess, sendQQToolAttachments } from './deliverMedia';
 
 /**
  * Parse channelId into thread type and target ID.
@@ -81,7 +84,10 @@ const sendQQMessage = async (
 };
 
 export class QQMessageService implements MessageRuntimeService {
-  constructor(private api: QQApiClient) {}
+  constructor(
+    private api: QQApiClient,
+    private fileAccess?: QQFileAccess,
+  ) {}
 
   sendMessage = async (params: SendMessageParams): Promise<SendMessageState> => {
     // Note: QQ group/C2C messages (v2 API) require msg_id for passive replies.
@@ -89,6 +95,19 @@ export class QQMessageService implements MessageRuntimeService {
     // Guild channel messages (v1 API) may still support active sending.
     // We attempt the send and let the QQ API return specific errors if unsupported.
     const { threadType, targetId } = parseChannelId(params.channelId);
+    if (params.attachments?.length && (threadType === 'c2c' || threadType === 'group')) {
+      const result = await sendQQToolAttachments(
+        this.api,
+        threadType,
+        targetId,
+        params.attachments,
+        this.fileAccess,
+        params.replyTo,
+      );
+      if (params.content.trim())
+        await sendQQMessage(this.api, threadType, targetId, params.content);
+      return { ...result, channelId: params.channelId, platform: 'qq' };
+    }
     const messageId = await sendQQMessage(this.api, threadType, targetId, params.content);
     return {
       channelId: params.channelId,
@@ -96,6 +115,9 @@ export class QQMessageService implements MessageRuntimeService {
       platform: 'qq',
     };
   };
+
+  sendDirectMessage = (params: SendDirectMessageParams) =>
+    this.sendMessage({ ...params, channelId: 'c2c:' + params.userId });
 
   readMessages = async (_params: ReadMessagesParams): Promise<ReadMessagesState> => {
     throw new PlatformUnsupportedError('QQ', 'readMessages');

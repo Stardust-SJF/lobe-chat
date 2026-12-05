@@ -30,6 +30,7 @@ import {
   type ValidationResult,
 } from '../types';
 import { formatUsageStats } from '../utils';
+import { qqFileAccess } from './ownedFile';
 import {
   deferQQReply,
   reserveQQReply,
@@ -299,7 +300,14 @@ class QQGatewayClient implements PlatformClient {
         const text = messengerContentText(content);
         const attachments = typeof content === 'string' ? undefined : content.attachments;
         if (attachments?.length) {
-          await sendQQAttachments(api, threadType, targetId, attachments, text);
+          await sendQQAttachments(
+            api,
+            threadType,
+            targetId,
+            attachments,
+            text,
+            qqFileAccess(this.context.userId, this.context.workspaceId),
+          );
           return;
         }
         await sendQQMessage(api, applicationId, platformThreadId, threadType, targetId, text);
@@ -347,7 +355,10 @@ class QQWebhookClient implements PlatformClient {
 
   private config: BotProviderConfig;
 
-  constructor(config: BotProviderConfig, _context: BotPlatformRuntimeContext) {
+  constructor(
+    config: BotProviderConfig,
+    private context: BotPlatformRuntimeContext,
+  ) {
     this.config = config;
     this.applicationId = config.applicationId;
   }
@@ -416,7 +427,14 @@ class QQWebhookClient implements PlatformClient {
         const text = messengerContentText(content);
         const attachments = typeof content === 'string' ? undefined : content.attachments;
         if (attachments?.length) {
-          await sendQQAttachments(api, threadType, targetId, attachments, text);
+          await sendQQAttachments(
+            api,
+            threadType,
+            targetId,
+            attachments,
+            text,
+            qqFileAccess(this.context.userId, this.context.workspaceId),
+          );
           return;
         }
         await sendQQMessage(api, applicationId, platformThreadId, threadType, targetId, text);
