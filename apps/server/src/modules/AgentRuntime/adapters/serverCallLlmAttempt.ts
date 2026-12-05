@@ -42,6 +42,7 @@ import {
 
 import type { RuntimeExecutorContext } from '../context';
 import { isOperationInterrupted, log, timing } from '../executorHelpers';
+import { formatOpenAISearchAnswer } from './openaiSearchAnswer';
 import {
   createServerCallLlmStreamSink,
   type ServerCallLlmStreamSink,
@@ -490,7 +491,15 @@ export class ServerCallLlmAttempt {
   snapshot(): LLMAttemptOutput {
     return {
       answerSalvagedFromReasoning: this.answerSalvagedFromReasoning,
-      content: this.streamSink.content,
+      content:
+        this.toolCalls.length || this.streamSink.hasContentImages
+          ? this.streamSink.content
+          : formatOpenAISearchAnswer(
+              this.streamSink.content,
+              this.runtimeDiagnostics,
+              this.grounding,
+              this.nativeSearchReplay.history,
+            ),
       contentParts: [...this.streamSink.contentParts],
       finishReason: this.finishReason,
       grounding: this.grounding,
