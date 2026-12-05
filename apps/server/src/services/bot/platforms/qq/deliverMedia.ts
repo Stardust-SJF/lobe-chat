@@ -104,11 +104,12 @@ export async function sendQQToolAttachments(
         api,
         thread,
         target,
-        att,
+        { ...att, trustedUrl: false },
         access,
         replyTo ? { msgId: replyTo, msgSeq: index + 1 } : undefined,
       );
-      messageId = result?.id;
+      if (!result?.id) throw new Error('QQ did not confirm the media message with an ID');
+      messageId = result.id;
       attachmentsDelivered++;
     } catch (error) {
       const raw = error instanceof Error ? error.message : 'QQ file delivery failed';

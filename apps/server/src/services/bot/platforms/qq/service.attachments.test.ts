@@ -27,7 +27,13 @@ describe('QQ message tool attachments', () => {
     const api = { sendC2CMedia: vi.fn(), uploadC2CRichMedia: vi.fn(), uploadMediaBytes: vi.fn() };
     const access = vi.fn().mockResolvedValue(false);
     const state = await new QQMessageService(api as any, access).sendMessage({
-      attachments: [{ fetchUrl: 'https://chat.example.com/f/file_other?download=1', type: 'file' }],
+      attachments: [
+        {
+          fetchUrl: 'https://chat.example.com/f/file_other?download=1',
+          type: 'file',
+          trustedUrl: true,
+        } as any,
+      ],
       channelId: 'c2c:owner',
       content: '',
       platform: 'qq',
