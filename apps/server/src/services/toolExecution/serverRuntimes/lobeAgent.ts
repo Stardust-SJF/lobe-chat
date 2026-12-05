@@ -28,6 +28,7 @@ import { UserInteractionExecutionRuntime } from '@lobechat/builtin-tool-user-int
 import type { LobeChatDatabase } from '@lobechat/database';
 import type { ChatStreamPayload } from '@lobechat/model-runtime';
 import { consumeStreamUntilDone } from '@lobechat/model-runtime';
+import { resolveModelFile } from '@lobechat/ssrf-safe-fetch/ownedMedia';
 import type { BuiltinServerRuntimeOutput, SpendOrigin } from '@lobechat/types';
 import { ChatErrorType, RequestTrigger } from '@lobechat/types';
 import { nanoid } from '@lobechat/utils';
@@ -607,10 +608,10 @@ class LobeAgentExecutionRuntime {
     if (requestedRefs.length > 0) {
       const fileService = new FileService(this.db, this.userId, this.workspaceId);
       const messageModel = new MessageModel(this.db, this.userId, this.workspaceId);
-      const postProcessUrl = (
+      const postProcessUrl = async (
         path: string | null,
         file: { fileType: string; id?: string | null },
-      ) => fileService.getFileAccessUrl({ id: file.id, url: path });
+      ) => resolveModelFile(await fileService.getFileAccessUrl({ id: file.id, url: path }), file);
       const [sourceMessage] = await messageModel.queryByIds([this.messageId], {
         postProcessUrl,
       });

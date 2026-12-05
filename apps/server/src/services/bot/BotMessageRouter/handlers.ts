@@ -574,6 +574,7 @@ export function registerHandlers(
       { ignoreError: true },
     );
 
+    if (platform === 'qq') console.info('[qq-delivery] mention handler');
     log(
       'onNewMention: agent=%s, platform=%s, author=%s, thread=%s, merged=%d, mergedAttachments=%d',
       agentId,

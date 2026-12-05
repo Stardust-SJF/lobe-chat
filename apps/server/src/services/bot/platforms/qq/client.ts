@@ -17,6 +17,7 @@ import {
 } from '@/server/services/gateway/runtimeStatus';
 import { redisService } from '@/server/services/redis';
 
+import { selfWebhookBase } from '../selfWebhookBase';
 import { stripMarkdown } from '../stripMarkdown';
 import {
   type BotPlatformRuntimeContext,
@@ -201,7 +202,7 @@ class QQGatewayClient implements PlatformClient {
       const qqAdapter = (bot as any).adapters.get('qq') as QQAdapter;
       const waitUntil = options?.waitUntil ?? ((task: Promise<any>) => task.catch(() => {}));
 
-      const webhookUrl = `${(this.context.appUrl || '').trim()}/api/agent/webhooks/qq/${this.applicationId}`;
+      const webhookUrl = `${selfWebhookBase(this.context.appUrl)}/api/agent/webhooks/qq/${this.applicationId}`;
 
       await qqAdapter.startGatewayListener(
         { waitUntil },

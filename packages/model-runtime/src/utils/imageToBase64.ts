@@ -1,3 +1,4 @@
+import { readSignedMedia } from '@lobechat/ssrf-safe-fetch/ownedMedia';
 import { Buffer } from 'buffer.js';
 
 import { resolveMimeTypeFromBytes } from './imageMimeType';
@@ -65,11 +66,12 @@ export const imageUrlToBase64 = async (
     const init = options.signal ? { signal: options.signal } : undefined;
     // Also cap the stream inside ssrfSafeFetch. It truncates silently, so allow one extra
     // byte for readBlobWithLimit to detect the overflow and reject.
-    const res = await ssrfFetch(
-      imageUrl,
-      init,
-      options.maxBytes ? { maxContentLength: options.maxBytes + 1 } : undefined,
-    );
+    const res = await (readSignedMedia(imageUrl, options) ??
+      ssrfFetch(
+        imageUrl,
+        init,
+        options.maxBytes ? { maxContentLength: options.maxBytes + 1 } : undefined,
+      ));
 
     const blob = options.maxBytes
       ? await readBlobWithLimit(res, options.maxBytes)

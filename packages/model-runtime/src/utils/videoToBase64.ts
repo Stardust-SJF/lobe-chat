@@ -1,3 +1,5 @@
+import { readSignedMedia } from '@lobechat/ssrf-safe-fetch/ownedMedia';
+
 import { ssrfFetch } from './ssrfFetch';
 
 /**
@@ -10,10 +12,11 @@ export const videoUrlToBase64 = async (
   try {
     const isServer = typeof window === 'undefined';
 
-    const response = await ssrfFetch(
-      videoUrl,
-      isServer ? { signal: AbortSignal.timeout(30_000) } : undefined, // 30 seconds
-    );
+    const response = await (readSignedMedia(videoUrl, {}, Infinity) ??
+      ssrfFetch(
+        videoUrl,
+        isServer ? { signal: AbortSignal.timeout(30_000) } : undefined, // 30 seconds
+      ));
 
     if (!response.ok) {
       throw new Error(`Failed to fetch video: ${response.status} ${response.statusText}`);

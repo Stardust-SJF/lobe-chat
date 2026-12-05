@@ -19,6 +19,7 @@ import {
 } from '@/server/services/gateway/runtimeStatus';
 
 import { warnAttachmentFailures } from '../attachmentDelivery';
+import { selfWebhookBase } from '../selfWebhookBase';
 import {
   type BotPlatformRuntimeContext,
   type BotProviderConfig,
@@ -101,7 +102,7 @@ class WechatGatewayClient implements PlatformClient {
     const durationMs = options?.durationMs ?? DEFAULT_DURATION_MS;
     const runtimeStatusTtlMs = durationMs + CONNECTED_STATUS_TTL_BUFFER_MS;
     const waitUntil = options?.waitUntil ?? ((task: Promise<any>) => task.catch(() => {}));
-    const webhookUrl = `${(this.context.appUrl || '').trim()}/api/agent/webhooks/wechat/${this.applicationId}`;
+    const webhookUrl = `${selfWebhookBase(this.context.appUrl)}/api/agent/webhooks/wechat/${this.applicationId}`;
     await updateBotRuntimeStatus(
       {
         applicationId: this.applicationId,

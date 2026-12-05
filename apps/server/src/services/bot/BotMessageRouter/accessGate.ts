@@ -405,6 +405,7 @@ export const createAccessGate = ({
     const isPairingDm = thread.isDM === true && dmSettings.policy === 'pairing';
     const isPairingGuest = isGuest && guestSettings.policy === 'pairing';
     if (!isPairingDm && !isPairingGuest && !passesGlobalAllowlist({ author })) {
+      if (platform === 'qq') console.info('[qq-delivery] user-policy');
       log(
         '%s: sender blocked by allowFrom, agent=%s, platform=%s, thread=%s, author=%s',
         caller,
@@ -438,6 +439,7 @@ export const createAccessGate = ({
       return false;
     }
     if (!passesGroupPolicy(thread)) {
+      if (platform === 'qq') console.info('[qq-delivery] group-policy');
       log(
         '%s: group blocked by policy, agent=%s, platform=%s, thread=%s, policy=%s',
         caller,

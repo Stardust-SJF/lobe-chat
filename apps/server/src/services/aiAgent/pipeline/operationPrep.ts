@@ -12,6 +12,7 @@ import type {
 } from '@lobechat/context-engine';
 import { buildExpertiseContextSnapshot } from '@lobechat/context-engine';
 import type { LobeChatDatabase } from '@lobechat/database';
+import { resolveModelFile } from '@lobechat/ssrf-safe-fetch/ownedMedia';
 import type {
   EvalMemoryReference,
   LobeAgentAgencyConfig,
@@ -93,8 +94,8 @@ export const createHistoryMessagesLoader = (
 
   // Resolve file URLs before visual tool activation checks and context build.
   const fileService = new FileService(deps.db, deps.userId, deps.workspaceId);
-  const postProcessUrl = (path: string | null, file: { id?: string | null }) =>
-    fileService.getFileAccessUrl({ id: file.id, url: path });
+  const postProcessUrl = async (path: string | null, file: { id?: string | null }) =>
+    resolveModelFile(await fileService.getFileAccessUrl({ id: file.id, url: path }), file);
   let historyMessagesCache: any[] | undefined;
   // The run's own topic was resolved and authorized upstream (a share visitor
   // run reaches here through `findVisitorTopicOrThrow`), and it executes under

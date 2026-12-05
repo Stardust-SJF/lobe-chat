@@ -18,6 +18,7 @@ import {
 } from '@/server/services/gateway/runtimeStatus';
 
 import { warnAttachmentFailures } from '../attachmentDelivery';
+import { selfWebhookBase } from '../selfWebhookBase';
 import { stripMarkdown } from '../stripMarkdown';
 import {
   type BotCredentialErrorCode,
@@ -562,7 +563,7 @@ class FeishuWSClientImpl implements PlatformClient {
       this.bot = bot;
       await bot.initialize();
 
-      const webhookUrl = `${(this.context.appUrl || '').trim()}/api/agent/webhooks/${this.config.platform}/${this.applicationId}`;
+      const webhookUrl = `${selfWebhookBase(this.context.appUrl)}/api/agent/webhooks/${this.config.platform}/${this.applicationId}`;
 
       this.gateway = new FeishuWSConnection({
         appId: this.config.applicationId,

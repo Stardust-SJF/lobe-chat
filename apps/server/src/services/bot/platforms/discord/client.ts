@@ -11,6 +11,7 @@ import {
 } from '@/server/services/gateway/runtimeStatus';
 
 import { warnAttachmentFailures } from '../attachmentDelivery';
+import { selfWebhookBase } from '../selfWebhookBase';
 import {
   type BotPlatformRuntimeContext,
   type BotProviderConfig,
@@ -152,7 +153,7 @@ class DiscordGatewayClient implements PlatformClient {
 
       const webhookUrl =
         options?.webhookUrl ??
-        `${(this.context.appUrl || '').trim()}/api/agent/webhooks/discord/${this.applicationId}`;
+        `${selfWebhookBase(this.context.appUrl)}/api/agent/webhooks/discord/${this.applicationId}`;
 
       await discordAdapter.startGatewayListener(
         { waitUntil },

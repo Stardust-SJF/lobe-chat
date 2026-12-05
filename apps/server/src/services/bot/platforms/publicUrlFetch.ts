@@ -2,6 +2,7 @@ import { promises as dns } from 'node:dns';
 import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
 
+import { readOwnedAttachment } from '@lobechat/ssrf-safe-fetch/ownedMedia';
 import debug from 'debug';
 import { Agent, EnvHttpProxyAgent, getGlobalDispatcher, ProxyAgent } from 'undici';
 
@@ -356,6 +357,10 @@ export const fetchPublicUrl = async (
 ): Promise<PublicFetchResult | undefined> => {
   // Not opting in simply contributes no trusted origins, so a caller-supplied
   // URL on a configured private origin still faces the private-address check.
+  if (allowConfiguredOrigins) {
+    const owned = readOwnedAttachment(rawUrl, timeoutMs, method);
+    if (owned) return owned;
+  }
   const trusted = allowConfiguredOrigins ? trustedOrigins() : [];
   const pools: Agent[] = [];
   const dispose = async () => {

@@ -17,6 +17,7 @@ import {
 } from '@/server/services/gateway/runtimeStatus';
 
 import { warnAttachmentFailures } from '../attachmentDelivery';
+import { selfWebhookBase } from '../selfWebhookBase';
 import {
   type BotCredentialErrorCode,
   type BotPlatformRuntimeContext,
@@ -323,7 +324,7 @@ class DingTalkGatewayClient extends DingTalkClientBase {
 
       const adapter = (bot as any).adapters.get('dingtalk') as DingTalkAdapter;
       const waitUntil = options?.waitUntil ?? ((task: Promise<any>) => task.catch(() => {}));
-      const webhookUrl = `${(this.context.appUrl || '').trim()}/api/agent/webhooks/dingtalk/${this.applicationId}`;
+      const webhookUrl = `${selfWebhookBase(this.context.appUrl)}/api/agent/webhooks/dingtalk/${this.applicationId}`;
 
       await adapter.startGatewayListener({ waitUntil }, durationMs, this.abort.signal, webhookUrl);
 

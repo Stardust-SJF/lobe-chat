@@ -8,6 +8,7 @@ import { dispatchWorkRegistrationIntent } from '@lobechat/builtin-tools/workRegi
 import { getSubAgentChatConfigOverride, resolveSubAgentModel } from '@lobechat/const';
 import { type OperationToolSet } from '@lobechat/context-engine';
 import { type ToolType } from '@lobechat/observability-otel/modules/agent-runtime';
+import { resolveModelFile } from '@lobechat/ssrf-safe-fetch/ownedMedia';
 import {
   type ChatToolPayload,
   type LobeAgentConfig,
@@ -212,8 +213,8 @@ export const buildPostProcessUrl = (
   } catch {
     return undefined;
   }
-  return (path: string | null, file: { id?: string | null }) =>
-    fileService!.getFileAccessUrl({ id: file.id, url: path });
+  return async (path: string | null, file: { id?: string | null }) =>
+    resolveModelFile(await fileService!.getFileAccessUrl({ id: file.id, url: path }), file);
 };
 
 /**

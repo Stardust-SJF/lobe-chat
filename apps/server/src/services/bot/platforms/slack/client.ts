@@ -10,6 +10,7 @@ import {
 } from '@/server/services/gateway/runtimeStatus';
 
 import { warnAttachmentFailures } from '../attachmentDelivery';
+import { selfWebhookBase } from '../selfWebhookBase';
 import {
   type BotPlatformRuntimeContext,
   type BotProviderConfig,
@@ -378,7 +379,7 @@ class SlackSocketModeClient implements PlatformClient {
       this.bot = bot;
       await bot.initialize();
 
-      const webhookUrl = `${(this.context.appUrl || '').trim()}/api/agent/webhooks/slack/${this.applicationId}`;
+      const webhookUrl = `${selfWebhookBase(this.context.appUrl)}/api/agent/webhooks/slack/${this.applicationId}`;
 
       this.gateway = new SlackSocketModeConnection({
         abortSignal: this.abort.signal,

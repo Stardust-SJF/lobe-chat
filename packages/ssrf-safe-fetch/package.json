@@ -8,6 +8,11 @@
       "browser": "./index.browser.ts",
       "node": "./index.ts",
       "default": "./index.ts"
+    },
+    "./ownedMedia": {
+      "browser": "./ownedMedia.browser.ts",
+      "node": "./ownedMedia.ts",
+      "default": "./ownedMedia.ts"
     }
   },
   "main": "index.ts",

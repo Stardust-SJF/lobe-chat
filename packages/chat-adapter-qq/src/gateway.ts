@@ -428,15 +428,27 @@ export class QQGatewayConnection {
     };
 
     const body = JSON.stringify(webhookPayload);
+    const traceDelivery = [
+      'GROUP_AT_MESSAGE_CREATE',
+      'AT_MESSAGE_CREATE',
+      'C2C_MESSAGE_CREATE',
+      'DIRECT_MESSAGE_CREATE',
+    ].includes(payload.t ?? '');
+    if (traceDelivery) console.info('[qq-delivery] websocket', payload.t);
     fetch(this.webhookUrl, {
       body,
       headers: this.api.webhookHeaders(body),
       redirect: 'error',
       method: 'POST',
       signal: AbortSignal.timeout(30_000),
-    }).catch((err) => {
-      this.log('Failed to forward event %s to webhook: %O', payload.t, err);
-    });
+    })
+      .then((response) => {
+        if (traceDelivery) console.info('[qq-delivery] callback', payload.t, response.status);
+      })
+      .catch((err) => {
+        if (traceDelivery) console.info('[qq-delivery] callback transport error', payload.t);
+        this.log('Failed to forward event %s to webhook: %O', payload.t, err);
+      });
   }
 
   // ---------- Reconnection ----------
