@@ -17,6 +17,9 @@ const isSearch = (part: Part) =>
   part.type === 'web_search_tool_result' ||
   (part.type === 'server_tool_use' && part.name === 'web_search');
 
+const isReasoning = (part: Part) =>
+  ['thinking', 'redacted_thinking', 'reasoning'].includes(part.type);
+
 function hasCitation(part: Part): boolean {
   if (part.type === 'text')
     return part.citations?.some((c: Part) => c.type === 'web_search_result_location');
@@ -72,9 +75,13 @@ export function captureNativeSearch(
     )
   )
     return;
-  const parts = output.map((part) =>
-    localId(part) ? { id: localId(part), name: part.name, type: 'local_call' } : part,
-  );
+  const parts = output.map((part) => {
+    if (localId(part)) return { id: localId(part), name: part.name, type: 'local_call' };
+    // Signed thinking can be bound to the previous tool list and conversation prefix.
+    // Only the ordinary reasoning converter may decide whether it is still replayable.
+    if (isReasoning(part)) return { type: 'reasoning_slot' };
+    return part;
+  });
   if (new TextEncoder().encode(JSON.stringify(parts)).length <= maxBytes) {
     replay.captured = { calls, parts: structuredClone(parts), protocol, scope };
   }
@@ -164,11 +171,13 @@ export function restoreNativeSearch<T>(
   const restored: Part[] = [];
   let callIndex = 0;
   const parts = protocol === 'messages' ? pairAnthropicSearch(saved.parts) : saved.parts;
+  const reasoning = converted.filter(isReasoning);
+  let reasoningIndex = 0;
   for (const part of parts) {
     if (part.type === 'local_call') restored.push(locals[callIndex++]);
-    else if (protocol === 'responses' && part.type === 'reasoning' && !part.encrypted_content) {
-      // An id alone requires provider-side storage, which Work disables.
-      if (part.summary?.length) restored.push({ type: 'reasoning', summary: part.summary });
+    else if (part.type === 'reasoning_slot' || isReasoning(part)) {
+      const allowed = reasoning[reasoningIndex++];
+      if (allowed) restored.push(allowed);
     } else restored.push(part);
   }
   return restored as T[];

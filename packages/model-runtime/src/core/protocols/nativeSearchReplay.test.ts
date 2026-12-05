@@ -211,6 +211,20 @@ describe('native search across a local tool step', () => {
     expect(sent.input[0]).toEqual({ role: 'assistant', content: 'Fact.' });
   });
 
+  it('lets the normal context builder omit a signature after tool activation changes the tool list', () => {
+    const replay = options();
+    const thinking = { type: 'thinking', thinking: 'test', signature: 'fixture-signature' };
+    captureNativeSearch(replay, 'scope', 'messages', [thinking, ...anthOutput]);
+    expect(JSON.stringify(replay.captured)).not.toContain('fixture-signature');
+    replay.history = [replay.captured!];
+    const converted = [{ type: 'text', text: 'Fact.' }, local];
+    expect(restoreNativeSearch(converted, replay, 'scope', 'messages')).toEqual(anthOutput);
+    expect(restoreNativeSearch([thinking, ...converted], replay, 'scope', 'messages')).toEqual([
+      thinking,
+      ...anthOutput,
+    ]);
+  });
+
   it('projects an unmatched server search as a query, including when the local call comes first', () => {
     const replay = options();
     captureNativeSearch(replay, 'scope', 'messages', [local, search]);
