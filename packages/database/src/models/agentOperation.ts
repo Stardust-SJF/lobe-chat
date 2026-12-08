@@ -19,6 +19,7 @@ import { agentOperations } from '../schemas/agentOperations';
 import type { LobeChatDatabase } from '../type';
 import { notShareVisitorTopicRef } from '../utils/shareVisitor';
 import { buildWorkspaceWhere } from '../utils/workspace';
+import { mergeOperationMetadata, reserveDeviceBuiltinCall } from './agentOperationMetadata';
 import { findLiveTopicOperations, findScopedOperation } from './agentOperationQueries';
 
 /**
@@ -610,20 +611,12 @@ export class AgentOperationModel {
     return Boolean(row);
   }
 
-  /**
-   * Shallow-merge top-level keys into the run's durable `metadata`, leaving
-   * every other key intact. Not gated on status: diagnostic records may land on
-   * a run that has already settled.
-   */
-  async mergeMetadata(operationId: string, patch: Record<string, unknown>): Promise<boolean> {
-    const [row] = await this.db
-      .update(agentOperations)
-      .set({
-        metadata: sql`coalesce(${agentOperations.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`,
-      })
-      .where(and(eq(agentOperations.id, operationId), this.ownership()))
-      .returning({ id: agentOperations.id });
-    return Boolean(row);
+  reserveDeviceBuiltinCall(operationId: string, key: string, digest: string) {
+    return reserveDeviceBuiltinCall(this.db, this.ownership(), operationId, key, digest);
+  }
+
+  mergeMetadata(operationId: string, patch: Record<string, unknown>) {
+    return mergeOperationMetadata(this.db, this.ownership(), operationId, patch);
   }
 
   /**

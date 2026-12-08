@@ -1,6 +1,7 @@
 import { isRecord } from '@lobechat/utils/object';
 
 import type { AskUserBridge } from '../../askUser/AskUserBridge';
+import { deviceBuiltinServer } from '../../builtinMcp/deviceBuiltinServer';
 import type { AcpAgentSessionOptions } from '../../core/acp/agentSession';
 import {
   ACP_PROTOCOL_VERSION,
@@ -411,7 +412,11 @@ export class AntigravityAcpSession extends AcpAgentSession<
   private async openSession(
     initialized: AntigravityAcpInitializeResult,
   ): Promise<AntigravityAcpSessionResult> {
-    const params = { cwd: this.options.cwd, mcpServers: [] };
+    const builtin = deviceBuiltinServer(this.options.env);
+    const mcpServers = builtin
+      ? [{ ...builtin, env: Object.entries(builtin.env).map(([name, value]) => ({ name, value })) }]
+      : [];
+    const params = { cwd: this.options.cwd, mcpServers };
     const resumeSessionId = this.options.resumeSessionId;
     if (!resumeSessionId) {
       return this.client.request<AntigravityAcpSessionResult>('session/new', params);

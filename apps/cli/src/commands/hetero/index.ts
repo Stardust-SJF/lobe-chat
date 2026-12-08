@@ -14,7 +14,10 @@ import {
   usesHeterogeneousSessionInitialModel,
 } from '@lobechat/heterogeneous-agents';
 import { AskUserBridge } from '@lobechat/heterogeneous-agents/askUser';
-import { LobeBuiltinMcpServer } from '@lobechat/heterogeneous-agents/builtinMcp';
+import {
+  LobeBuiltinMcpServer,
+  serveDeviceBuiltins,
+} from '@lobechat/heterogeneous-agents/builtinMcp';
 import { HETERO_EXEC_INHERIT_PROCESS_GROUP_ENV } from '@lobechat/heterogeneous-agents/protocol';
 import { resolveHeteroSpawnCommand } from '@lobechat/heterogeneous-agents/resolveCliCommand';
 import {
@@ -44,11 +47,11 @@ import { withHeteroSteer } from '../../utils/heteroSteer';
 import { HeteroTraceRecorder } from '../../utils/HeteroTraceRecorder';
 import { log } from '../../utils/logger';
 import { createOperationHeartbeat } from '../../utils/OperationHeartbeat';
-import { createOperationTokenRenewal } from '../../utils/OperationTokenRenewal';
 import { createLocalTraceStore } from '../../utils/traceStore';
 import { TrpcIngestSink } from '../../utils/TrpcIngestSink';
 import type { HeteroCliArgumentOptions } from './buildExtraArgs';
 import { buildExtraArgs } from './buildExtraArgs';
+import { prepareDeviceBuiltinProducer, startTokenRenewal } from './deviceBuiltinProducer';
 import { dispatchedModeSpawnOptions } from './dispatchedModes';
 import { type ResolvedPrompt, resolvePrompt } from './prompt';
 import { isMissingGrokResumeSession, looksLikeNeedsRetryWithoutResume } from './resumeRetry';
@@ -334,6 +337,7 @@ const exec = async (options: ExecOptions): Promise<void> => {
   // server-ingest mode.  The tRPC client reads LOBEHUB_JWT (operation-scoped
   // JWT injected by the server) for authentication.
   const agentType = options.type;
+  await prepareDeviceBuiltinProducer(agentType, operationId, serverIngest);
   let sink: TrpcIngestSink | undefined;
   let serverIngester: CoalescingBatchIngester | undefined;
   // Set for the duration of each spawn attempt (see `runOneAgent`): stops the
@@ -388,17 +392,7 @@ const exec = async (options: ExecOptions): Promise<void> => {
         })
       : undefined;
 
-  // The heartbeat only renews the lease while the token under it is valid. The
-  // server signs that token for four hours; a longer run renews it in place, or
-  // every ingest after that point is rejected and the operation is reclaimed.
-  const operationTokenRenewal =
-    serverIngester && operationId
-      ? createOperationTokenRenewal({
-          operationId,
-          renew: async (id) =>
-            (await getTrpcClient()).aiAgent.refreshHeteroOperationToken.mutate({ operationId: id }),
-        })
-      : undefined;
+  const operationTokenRenewal = serverIngester ? startTokenRenewal(operationId) : undefined;
 
   // DSH (an `acp`-profile runtime, no CLI descriptor) keeps the CLI agents' surface and
   // identity echo, but drives its ACP session directly on the validated `dsh` + its PATH.
@@ -1214,6 +1208,8 @@ export function registerHeteroCommand(program: Command) {
     .description(
       `Run heterogeneous agent CLIs (${SUPPORTED_AGENT_TITLES}) and stream their output`,
     );
+
+  hetero.command('builtin-mcp', { hidden: true }).action(() => serveDeviceBuiltins(process.env));
 
   hetero
     .command('exec')

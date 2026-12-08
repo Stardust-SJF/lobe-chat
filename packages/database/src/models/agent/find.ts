@@ -1,5 +1,5 @@
 import type { AgentTopicShareSubject, LobeAgentAgencyConfig } from '@lobechat/types';
-import { getHeterogeneousTaskModelProvider } from '@lobechat/types';
+import { getHeterogeneousTaskModelProvider, resolveDeviceTaskModelSnapshot } from '@lobechat/types';
 import { and, eq, or, sql } from 'drizzle-orm';
 
 import { agents } from '../../schemas';
@@ -135,7 +135,7 @@ export const getAgentAgencyConfig = async (
  * - An Agent ID or slug within the caller's visibility scope.
  *
  * Returns:
- * - The unchanged runtime snapshot and visibility, plus the model override provider
+ * - The inherited runtime snapshot and visibility, plus the model override provider
  *   for native or personal API Tasks. Null preserves missing/server-default API bindings.
  */
 export const getAgentSnapshotForTaskCreate = async (
@@ -166,7 +166,11 @@ export const getAgentSnapshotForTaskCreate = async (
   );
   return {
     ...(modelOverrideProvider !== undefined ? { modelOverrideProvider } : {}),
-    snapshot,
+    snapshot: resolveDeviceTaskModelSnapshot(
+      row.agencyConfig?.heterogeneousProvider,
+      snapshot,
+      process.env.DEVICE_BUILTIN_TOOL_ENGINES,
+    ),
     visibility: row.visibility as 'private' | 'public',
   };
 };

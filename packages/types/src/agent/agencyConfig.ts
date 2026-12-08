@@ -1,5 +1,6 @@
 import type { WorkingDirConfigValue } from '../device';
 import type { LobeAgentChatConfig } from './chatConfig';
+import { isDeviceBuiltinEngineEnabled } from './deviceBuiltinEngine';
 import type { AgentGraph } from './graph';
 import { hasAnyCliFlag, hasCliConfigKey } from './heteroCliArgs';
 import type { HeterogeneousAgentType, LocalHeterogeneousAgentType } from './heterogeneousAgent';
@@ -247,6 +248,24 @@ export const resolveHeterogeneousProviderTopicModel = (
   const model = getHeteroSelectorCapability(config.type)?.model?.resolve(config);
   return model ? { model, provider: config.type } : undefined;
 };
+
+/** Capture the native selector when inheriting a disk-backed engine's Task model. */
+export function resolveDeviceTaskModelSnapshot(
+  config: HeterogeneousProviderConfig | null | undefined,
+  wrapper: HeterogeneousTopicModel | null,
+  enabledEngines: string | undefined,
+): HeterogeneousTopicModel | null {
+  if (
+    !config ||
+    config.authMode === 'api' ||
+    !isDeviceBuiltinEngineEnabled(config.type, enabledEngines)
+  )
+    return wrapper;
+  const selected = resolveHeterogeneousProviderTopicModel(config);
+  if (selected && selected.model !== HETEROGENEOUS_AGENT_DEFAULT_SELECTION) return selected;
+  // The wrapper ID deliberately leaves the model choice to the device at dispatch.
+  return wrapper?.model === config.type ? wrapper : { model: config.type, provider: config.type };
+}
 
 /**
  * Resolves the provider for an explicit model-only Task override.

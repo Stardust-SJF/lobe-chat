@@ -5,6 +5,7 @@ import type { ChatTopicMetadata, ExecAgentResult, TaskItem, TaskRunTrigger } fro
 import {
   getHeterogeneousTaskModelProvider,
   readTaskExecutionConfig,
+  resolveDeviceTaskModelSnapshot,
   resolveHeterogeneousModelOverride,
 } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
@@ -374,7 +375,11 @@ export class TaskRunnerService {
           const agencyConfig = await this.agentModel.getAgentAgencyConfig(agentRef);
           const missing = resolveMissingTaskModelConfig(
             taskConfig,
-            snapshot,
+            resolveDeviceTaskModelSnapshot(
+              agencyConfig?.heterogeneousProvider,
+              snapshot,
+              process.env.DEVICE_BUILTIN_TOOL_ENGINES,
+            ) ?? snapshot,
             getHeterogeneousTaskModelProvider(agencyConfig?.heterogeneousProvider),
           );
           // A replacement is only written once its run starts, below.

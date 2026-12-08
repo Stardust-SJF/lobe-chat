@@ -3,6 +3,8 @@ import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { deviceBuiltinServer } from '../../builtinMcp/deviceBuiltinServer';
+
 /**
  * Codex does not hand its own process env to the commands it runs: every shell
  * command gets an env built from `[shell_environment_policy]` (codex-rs
@@ -66,11 +68,26 @@ export const buildCodexShellEnvSetArgs = (key: string, value: string): string[] 
  * `-c` overrides that forward the non-secret LobeHub run context present in
  * `env` into Codex's shell commands. Never includes `LOBEHUB_JWT`.
  */
-export const buildCodexLobeHubContextArgs = (env: Record<string, string | undefined>): string[] =>
-  CODEX_LOBEHUB_CONTEXT_ENV_KEYS.flatMap((key) => {
+export const buildCodexLobeHubContextArgs = (env: Record<string, string | undefined>): string[] => {
+  const args = CODEX_LOBEHUB_CONTEXT_ENV_KEYS.flatMap((key) => {
     const value = env[key];
     return value ? buildCodexShellEnvSetArgs(key, value) : [];
   });
+  const builtin = deviceBuiltinServer(env);
+  if (builtin) {
+    const base = 'mcp_servers.lobehub.';
+    args.push(
+      '-c',
+      base + 'command=' + JSON.stringify(builtin.command),
+      '-c',
+      base + 'args=' + JSON.stringify(builtin.args),
+    );
+    for (const [key, value] of Object.entries(builtin.env)) {
+      args.push('-c', base + 'env.' + key + '=' + JSON.stringify(value));
+    }
+  }
+  return args;
+};
 
 export interface CodexJwtFile {
   /** `-c` override exposing the file path as `LOBEHUB_JWT_FILE` in Codex's shell. */

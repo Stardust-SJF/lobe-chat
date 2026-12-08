@@ -35,6 +35,7 @@ import {
 import { setHeteroPermissionMode } from '@/server/services/aiAgent/steerQueue/heteroPermissionMode';
 import { stopHeteroBackgroundTask } from '@/server/services/aiAgent/steerQueue/heteroStopTask';
 import { HeterogeneousAgentService } from '@/server/services/heterogeneousAgent';
+import { dispatchDeviceBuiltin } from '@/server/services/heterogeneousAgent/deviceBuiltinDispatch';
 import {
   HeteroOperationPrincipalError,
   resolveActiveHeteroOperationPrincipal,
@@ -323,6 +324,32 @@ const assertControlsHeteroRun = async (
 };
 
 export const heteroRouter = router({
+  deviceBuiltinTools: heteroAgentProcedure
+    .input(
+      z
+        .object({
+          operationId: z.string().min(1).max(512),
+          call: z
+            .object({
+              arguments: z.record(z.string(), z.unknown()),
+              callId: z.uuid(),
+              name: z.string().min(1).max(96),
+            })
+            .strict()
+            .optional(),
+        })
+        .strict(),
+    )
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.heteroAuthKind !== 'operation' || !ctx.heteroOperation)
+        throw new TRPCError({ code: 'FORBIDDEN' });
+      return dispatchDeviceBuiltin(
+        ctx.serverDB,
+        ctx.heteroOperation,
+        input.operationId,
+        input.call,
+      );
+    }),
   /**
    * Ingest a batch of `AgentStreamEvent`s from a `lh hetero exec` producer
    * (CLI standalone, sandboxed CC, etc.) and republish them through the

@@ -28,6 +28,10 @@ import { DocumentService } from '@/server/services/document';
 import { approvedCredentialReferences } from '@/server/services/managedDeviceCredential/approval';
 import type { MarketService } from '@/server/services/market';
 
+import {
+  deviceBuiltinManifests,
+  usesDeviceBuiltins,
+} from '../../heterogeneousAgent/deviceBuiltinTools';
 import { createRunFacts, type RunFacts } from '../runFacts';
 import { applyShareGateToAgentConfig } from '../shareGate';
 import { resolveShareAutoAgentGrants } from '../shareGate/autoGrants';
@@ -50,6 +54,7 @@ import { resolveRunSettings } from './runSettings';
 import { bindRunSlot, claimRunSlot, resolveRunSlotPolicy, type RunSlotClaim } from './runSlot';
 import { traceSendStage } from './sendTracing';
 import { startOperation, type StartOperationInit } from './startOperation';
+import { discoverTools } from './toolDiscovery';
 import { resolveRunStartingModel } from './topicModelPin';
 import { bindTopicWorkingDirectory } from './topicWorkingDirectory';
 import { setupTurn } from './turnSetup';
@@ -667,7 +672,99 @@ export const execAgentTurn = async (
     shareGate
   );
 
+  const bridgeEnabled =
+    isHeteroAgent &&
+    !shareGate &&
+    !params.disableTools &&
+    usesDeviceBuiltins(resolvedAgentId, turn.heteroType);
+  // 4. Fetch user settings (memory config + timezone)
+  const { enableExpertise, globalMemoryEnabled, uninstalledBuiltinIds, userTimezone } =
+    isHeteroAgent && !bridgeEnabled
+      ? {
+          enableExpertise: false,
+          globalMemoryEnabled: false,
+          uninstalledBuiltinIds: [],
+          userTimezone: undefined,
+        }
+      : await traceSendStage('run_settings', () =>
+          resolveRunSettings({ agentConfig, runFacts, shareGate, workspaceId: deps.workspaceId }),
+        );
+  if (!shareGate && !exclusivePluginIds) {
+    disabledPluginIds.push(
+      ...getLegacyDisabledBuiltinSkillIds(uninstalledBuiltinIds, builtinOverrides),
+    );
+    disabledPluginIds.push(
+      ...getLegacyDisabledBuiltinToolIds(uninstalledBuiltinIds, builtinOverrides),
+    );
+  }
+  log(
+    'execAgent: globalMemoryEnabled=%s, timezone=%s',
+    globalMemoryEnabled,
+    userTimezone ?? 'default',
+  );
+
+  // History loader shared by tool discovery (media-availability probe) and
+  // the operation-prep message assembly (see `pipeline/operationPrep`).
+  const loadHistoryMessages = createHistoryMessagesLoader(
+    {
+      db: deps.db,
+      isShareVisitorRun: !!shareGate,
+      messageModel: deps.messageModel,
+      userId: deps.userId,
+      workspaceId: deps.workspaceId,
+    },
+    {
+      appContext,
+      effectiveResume,
+      existingMessageIds,
+      parentMessageId,
+      resumeParentMessage,
+      selfMessageIds,
+    },
+  );
+
   if (isHeteroAgent) {
+    const deviceBuiltinGrant = bridgeEnabled
+      ? {
+          botContext,
+          userInterventionConfig,
+          manifests: deviceBuiltinManifests(
+            await discoverTools(
+              {
+                ...deps,
+                getMarketService: () => deps.getMarketService(runFacts),
+              },
+              runContext,
+              {
+                additionalPluginIds,
+                agentSlug,
+                attachedFileIds,
+                botContext,
+                disableLocalSystem,
+                disableTools: params.disableTools,
+                disabledPluginIds,
+                discordContext,
+                exclusivePluginIds,
+                globalMemoryEnabled,
+                hasMentionedAgents,
+                isFixedDeviceTarget: turn.isFixedDeviceTarget,
+                loadHistoryMessages,
+                localDeviceId,
+                requestedDeviceId,
+                requireDevice,
+                selectedToolIds,
+                requestTrigger: requestTriggerMetadata.trigger,
+                throwIfExecutionAborted,
+                topicBoundDeviceId: turn.topicBoundDeviceId,
+              },
+            ),
+            model,
+            provider,
+          ),
+          projectId: turn.projectId,
+          scope: runContext.appContext?.scope ?? undefined,
+        }
+      : undefined;
     const heteroResult = await traceSendStage('hetero_dispatch', () =>
       dispatchHeteroAgent(
         {
@@ -686,6 +783,7 @@ export const execAgentTurn = async (
         runContext,
         {
           canManageAgent,
+          deviceBuiltinGrant,
           effectiveRequestedDeviceId: turn.effectiveRequestedDeviceId,
           hasOrchestration,
           heteroType: turn.heteroType,
@@ -725,45 +823,6 @@ export const execAgentTurn = async (
     runFee.handedOff = true;
     return heteroResult;
   }
-
-  // 4. Fetch user settings (memory config + timezone)
-  const { enableExpertise, globalMemoryEnabled, uninstalledBuiltinIds, userTimezone } =
-    await traceSendStage('run_settings', () =>
-      resolveRunSettings({ agentConfig, runFacts, shareGate, workspaceId: deps.workspaceId }),
-    );
-  if (!shareGate && !exclusivePluginIds) {
-    disabledPluginIds.push(
-      ...getLegacyDisabledBuiltinSkillIds(uninstalledBuiltinIds, builtinOverrides),
-    );
-    disabledPluginIds.push(
-      ...getLegacyDisabledBuiltinToolIds(uninstalledBuiltinIds, builtinOverrides),
-    );
-  }
-  log(
-    'execAgent: globalMemoryEnabled=%s, timezone=%s',
-    globalMemoryEnabled,
-    userTimezone ?? 'default',
-  );
-
-  // History loader shared by tool discovery (media-availability probe) and
-  // the operation-prep message assembly (see `pipeline/operationPrep`).
-  const loadHistoryMessages = createHistoryMessagesLoader(
-    {
-      db: deps.db,
-      isShareVisitorRun: !!shareGate,
-      messageModel: deps.messageModel,
-      userId: deps.userId,
-      workspaceId: deps.workspaceId,
-    },
-    {
-      appContext,
-      effectiveResume,
-      existingMessageIds,
-      parentMessageId,
-      resumeParentMessage,
-      selfMessageIds,
-    },
-  );
 
   // 15. Generate operation ID: op_{timestamp}_{agentId}_{topicId}_{random}
   const operationId =

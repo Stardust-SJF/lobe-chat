@@ -13,6 +13,7 @@ import type { AgentHook } from '@/server/services/agentRuntime/hooks/types';
 import type { MarketService } from '@/server/services/market';
 import type { SandboxSessionConfig } from '@/server/services/sandbox/session';
 
+import type { DeviceBuiltinGrant } from '../../../heterogeneousAgent/deviceBuiltinTools';
 import type { BindTopicWorkingDirectoryParams, InternalExecAgentParams } from '../../types';
 import type { RunAttachments } from '../turnSetup';
 
@@ -42,6 +43,7 @@ export interface HeteroDispatchDeps {
 
 export interface HeteroDispatchInput {
   canManageAgent: boolean;
+  deviceBuiltinGrant?: DeviceBuiltinGrant;
   effectiveRequestedDeviceId?: string;
   /** Not a plain composer send; see `shouldDeferHeteroDispatch`. */
   hasOrchestration?: boolean;

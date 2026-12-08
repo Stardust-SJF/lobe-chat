@@ -4,6 +4,7 @@
  * built-in tool surface: `ask_user_question` (AskUserQuestion replacement)
  * plus any producer-mounted extra tools (e.g. in-app browser control).
  */
+export { serveDeviceBuiltins } from './deviceBuiltinMcp';
 export {
   LobeBuiltinMcpServer,
   type LobeBuiltinMcpServerOptions,

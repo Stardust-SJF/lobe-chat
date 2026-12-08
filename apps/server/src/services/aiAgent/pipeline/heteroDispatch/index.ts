@@ -7,6 +7,7 @@ import { ChatErrorType, resolveHeterogeneousRuntimeConfig } from '@lobechat/type
 import { nanoid } from '@lobechat/utils';
 import debug from 'debug';
 
+import { AgentOperationModel } from '@/database/models/agentOperation';
 import { signUserJWT } from '@/libs/trpc/utils/internalJwt';
 import {
   createAgentStateManager,
@@ -204,6 +205,20 @@ const dispatchHeteroAgentImpl = async (
     remoteDeviceWorkspaceId,
     wakeableCliDevices,
   } = routing;
+
+  // A sandbox execution never receives the server privileges of a selected device.
+  if (
+    input.deviceBuiltinGrant &&
+    !deviceAccessDenied &&
+    (deviceHeteroPlan?.kind === 'device' || deviceHeteroPlan?.kind === 'device-wakeable')
+  ) {
+    await new AgentOperationModel(deps.db, deps.userId, deps.workspaceId).mergeMetadata(
+      operationId,
+      {
+        deviceBuiltinGrant: input.deviceBuiltinGrant,
+      },
+    );
+  }
 
   const run: HeteroRun = {
     agentId: resolvedAgentId,
