@@ -166,6 +166,35 @@ beforeEach(() => {
 });
 
 describe('prepareHeteroRun — overlapping reads', () => {
+  it.each(['bot', 'chat'])(
+    'retains structured attachment IDs only for bot ingress (%s)',
+    async (trigger) => {
+      const { deps } = createDeps();
+      const attached = {
+        ...input,
+        runAttachments: {
+          ...input.runAttachments,
+          fileList: [
+            { fileType: 'application/zip', id: 'zip', name: 'docs.zip', size: 10, url: '' },
+          ],
+          audioList: [{ alt: 'voice', id: 'voice', url: '' }],
+          videoList: [{ alt: 'clip', id: 'video', url: '' }],
+        },
+      };
+      const prepared = await prepareHeteroRun(
+        deps,
+        { ...ctx, trigger },
+        attached,
+        'op-1',
+        inSandbox,
+      );
+      expect(prepared.botFiles).toEqual(
+        trigger === 'bot' ? { ids: ['zip', 'video', 'voice'], prompt: 'hello' } : undefined,
+      );
+      expect(prepared.heteroParams).not.toHaveProperty('botFiles');
+    },
+  );
+
   it('starts the resume, JWT, topic, GitHub and history reads together', async () => {
     const { credsGet, deps } = createDeps();
 

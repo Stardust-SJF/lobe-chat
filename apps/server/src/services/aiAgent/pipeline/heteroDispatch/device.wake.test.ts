@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ExecRunContext } from '../../types';
 import { dispatchToWakingCliDevice } from './device';
-import { resolveDeviceMessageImages } from './deviceMessageImages';
+import { resolveDeviceMessageAttachments } from './deviceMessageAttachments';
 import type { PreparedHeteroRun } from './prepare';
 import type { HeteroDispatchDeps, HeteroRun } from './types';
 
@@ -114,6 +114,7 @@ const createDeps = () => {
 const dispatch = (
   deps: HeteroDispatchDeps,
   heteroParams: Partial<PreparedHeteroRun['heteroParams']> = {},
+  botFiles?: { ids: string[]; prompt: string },
 ) =>
   dispatchToWakingCliDevice(deps, run, {
     agentConfig: { agencyConfig: {}, id: 'agent-1' } as unknown as ExecRunContext['agentConfig'],
@@ -122,7 +123,7 @@ const dispatch = (
     heteroPlan: { deviceId: 'managed-a', kind: 'device-wakeable', target: 'device' },
     heteroType: 'claude-code',
     heterogeneousProvider: { type: 'claude-code' },
-    prepared: { heteroParams } as unknown as PreparedHeteroRun,
+    prepared: { botFiles, heteroParams } as unknown as PreparedHeteroRun,
   });
 
 const runScheduledWork = async () => {
@@ -144,6 +145,41 @@ beforeEach(() => {
 });
 
 describe('dispatchToWakingCliDevice', () => {
+  it('builds device links from the current bot message for archives, video and audio', async () => {
+    vi.stubEnv('DEVICE_MESSAGE_IMAGE_TARGET', device.deviceId);
+    try {
+      const { deps } = createDeps();
+      const ids = ['zip', 'video', 'voice'];
+      deps.messageModel.queryByIds = vi.fn().mockResolvedValue([
+        {
+          id: run.userMessageId,
+          role: 'user',
+          topicId: run.topicId,
+          fileList: [{ id: 'zip', url: '' }],
+          audioList: [{ id: 'voice' }],
+          videoList: [{ id: 'video' }],
+        },
+      ]);
+      mocks.resolveAttachmentMetadata.mockResolvedValue(
+        ids.map((id) => ({
+          id,
+          name: id,
+          size: 10,
+          url: 'https://storage.example/' + id,
+        })),
+      );
+      await dispatch(deps, { prompt: 'old proxy links' }, { ids, prompt: 'Look at these' });
+      await runScheduledWork();
+      const [{ prompt }] = mocks.dispatchAgentRun.mock.calls[0];
+      expect(prompt).toContain('Look at these');
+      expect(prompt).not.toContain('old proxy');
+      for (const id of ids) expect(prompt).toContain('https://storage.example/' + id);
+      expect(mocks.resolveAttachmentMetadata).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('resolves an ingested bot image by its message-bound ID before device dispatch', async () => {
     vi.stubEnv('DEVICE_MESSAGE_IMAGE_TARGET', device.deviceId);
     try {
@@ -191,22 +227,62 @@ describe('dispatchToWakingCliDevice', () => {
         .mockResolvedValue([
           { imageList: [{ id: 'different-image' }], role: 'user', topicId: run.topicId },
         ]);
-      await expect(resolveDeviceMessageImages(deps, run, 'other-device', images)).resolves.toBe(
-        images,
-      );
       await expect(
-        resolveDeviceMessageImages(
+        resolveDeviceMessageAttachments(deps, run, 'other-device', images),
+      ).resolves.toEqual({ imageList: images });
+      await expect(
+        resolveDeviceMessageAttachments(
           { ...deps, includeShareVisitor: true },
           run,
           device.deviceId,
           images,
         ),
-      ).resolves.toBe(images);
+      ).resolves.toEqual({ imageList: images });
       expect(deps.messageModel.queryByIds).not.toHaveBeenCalled();
-      await expect(resolveDeviceMessageImages(deps, run, device.deviceId, images)).rejects.toThrow(
-        'not attached',
-      );
+      await expect(
+        resolveDeviceMessageAttachments(deps, run, device.deviceId, images),
+      ).rejects.toThrow('not attached');
       expect(mocks.resolveAttachmentMetadata).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('rejects missing, unrelated or inaccessible files before dispatch', async () => {
+    vi.stubEnv('DEVICE_MESSAGE_IMAGE_TARGET', device.deviceId);
+    try {
+      const { deps } = createDeps();
+      const botFiles = { ids: ['archive'], prompt: 'A user-supplied file URL' };
+      const message = {
+        id: run.userMessageId,
+        topicId: run.topicId,
+        role: 'user',
+        fileList: [{ id: 'archive' }],
+      };
+      const resolve = () =>
+        resolveDeviceMessageAttachments(deps, run, device.deviceId, undefined, botFiles);
+      for (const invalid of [
+        { ...message, id: 'other' },
+        { ...message, role: 'assistant' },
+        { ...message, topicId: 'other' },
+        { ...message, fileList: [] },
+        { ...message, fileList: [{ id: 'archive', inaccessible: true }] },
+      ]) {
+        deps.messageModel.queryByIds = vi.fn().mockResolvedValue([invalid]);
+        await expect(resolve()).rejects.toThrow('not attached');
+      }
+      expect(mocks.resolveAttachmentMetadata).not.toHaveBeenCalled();
+      deps.messageModel.queryByIds = vi.fn().mockResolvedValue([message]);
+      mocks.resolveAttachmentMetadata.mockResolvedValue([]);
+      await expect(resolve()).rejects.toThrow('no longer accessible');
+      for (const [currentDeps, target] of [
+        [deps, 'other'],
+        [{ ...deps, includeShareVisitor: true }, device.deviceId],
+      ] as const)
+        await expect(
+          resolveDeviceMessageAttachments(currentDeps, run, target, undefined, botFiles),
+        ).resolves.toEqual({ imageList: undefined });
+      expect(deps.messageModel.queryByIds).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllEnvs();
     }

@@ -40,7 +40,7 @@ import {
   poolUnavailableErrorData,
 } from './accountPool';
 import { forDeviceRuntime } from './codexCollaboration';
-import { resolveDeviceMessageImages } from './deviceMessageImages';
+import { resolveDeviceMessageAttachments } from './deviceMessageAttachments';
 import { recordHeteroDeviceRoute } from './deviceRoute';
 import type { PreparedHeteroRun } from './prepare';
 import { scheduleTimedOutDispatchConfirmation } from './timeoutConfirmation';
@@ -403,12 +403,13 @@ export const dispatchToCliDevice = async (
     : await traceHeteroStage('device gateway_dispatch', async () =>
         deviceGateway.dispatchAgentRun({
           ...deviceHeteroParams,
-          imageList: await resolveDeviceMessageImages(
+          ...(await resolveDeviceMessageAttachments(
             deps,
             run,
             dispatchDeviceId,
             deviceHeteroParams.imageList,
-          ),
+            prepared.botFiles,
+          )),
           agentId: resolvedAgentId,
           // Only a live client advertising the native protocol receives these wrapper flags.
           args: nativeCodex ? [...(heteroExecArgs ?? []), ...nativeCodex.args] : heteroExecArgs,

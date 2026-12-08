@@ -403,6 +403,15 @@ export const prepareHeteroRun = async (
       : undefined;
 
   await permissionModeReportPromise;
+  const basePrompt = stripGoalCommand(prompt);
+  const botFileIds =
+    ctx.trigger === RequestTrigger.Bot
+      ? [
+          ...(runAttachments.fileList ?? []),
+          ...(runAttachments.videoList ?? []),
+          ...(runAttachments.audioList ?? []),
+        ].map(({ id }) => id)
+      : [];
   const heteroParams = {
     agentType: heteroType,
     assistantMessageId,
@@ -427,10 +436,7 @@ export const prepareHeteroRun = async (
     // context, and Claude Code's own `/goal` command would otherwise take it.
     // Non-image attachments have no content block a CLI accepts, so they ride
     // in the prompt as download links — otherwise the agent never sees them.
-    prompt: appendAttachedFilesToPrompt(
-      stripGoalCommand(prompt),
-      collectHeteroAttachedFiles(runAttachments),
-    ),
+    prompt: appendAttachedFilesToPrompt(basePrompt, collectHeteroAttachedFiles(runAttachments)),
     repos: topicRepos,
     resumeFallbackSystemContext,
     resumeSessionId,
@@ -448,6 +454,7 @@ export const prepareHeteroRun = async (
 
   return {
     agentSystemContext,
+    botFiles: botFileIds.length ? { ids: botFileIds, prompt: basePrompt } : undefined,
     conversationHistory,
     heteroExecArgs,
     heteroParams,
