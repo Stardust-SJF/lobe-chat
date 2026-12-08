@@ -6,6 +6,7 @@ export const confirmPermanentFileDeletion = (
   path: string,
   t: TFunction<'chat'>,
   onConfirm: () => Promise<void>,
+  kind: 'file' | 'directory' = 'file',
 ) => {
   const cancel = createRef<HTMLButtonElement>();
   let submitted = false;
@@ -18,7 +19,13 @@ export const confirmPermanentFileDeletion = (
         >
           {path}
         </code>
-        <p>{t('workingPanel.files.permanent.description')}</p>
+        <p>
+          {t(
+            kind === 'directory'
+              ? 'workingPanel.files.permanent.folderDescription'
+              : 'workingPanel.files.permanent.description',
+          )}
+        </p>
       </div>
     ),
     footer: (
@@ -40,7 +47,11 @@ export const confirmPermanentFileDeletion = (
       </ModalFooter>
     ),
     initialFocus: cancel,
-    title: t('workingPanel.files.permanent.title'),
+    title: t(
+      kind === 'directory'
+        ? 'workingPanel.files.permanent.folderTitle'
+        : 'workingPanel.files.permanent.title',
+    ),
     width: 'min(480px, calc(100vw - 32px))',
   });
   return dialog;

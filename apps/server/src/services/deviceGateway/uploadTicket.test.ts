@@ -55,6 +55,16 @@ it('binds one filename, destination and size to the configured personal device a
     ]) {
       expect(() => issueDeviceDeleteTicket({ ...deletion, ...change })).toThrow();
     }
+    const folder = { ...deletion, kind: 'directory' as const, path: '/project/sub' };
+    const [encodedDir] = issueDeviceDeleteTicket(folder, ['/project']).split('.');
+    expect(JSON.parse(Buffer.from(encodedDir, 'base64url').toString())).toMatchObject({
+      kind: 'directory',
+      path: 'sub',
+    });
+    for (const protectedPath of ['/project/sub', '/project/sub/nested']) {
+      expect(() => issueDeviceDeleteTicket(folder, [protectedPath])).toThrow();
+    }
+    expect(() => issueDeviceDeleteTicket({ ...folder, path: '/project' })).toThrow();
     const [payload, signature] = issueDeviceUploadTicket(target).split('.');
     expect(signature).toBe(
       createHmac('sha256', Buffer.from(key, 'hex')).update(payload).digest('base64url'),

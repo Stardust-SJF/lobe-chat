@@ -599,34 +599,49 @@ export const useFileOperations = ({
 
   const permanentlyDelete = useCallback(
     (entry: ProjectFileIndexEntry) => {
-      if (!deviceId || entry.isDirectory) return;
-      const path = entry.path;
-      confirmPermanentFileDeletion(path, t, async () => {
-        try {
-          const { ticket } = await lambdaClient.device.prepareFileDeletion.mutate({
-            deviceId,
-            path,
-            workingDirectory,
-            ...(activeTopicId ? { topicId: activeTopicId } : {}),
-          });
-          const response = await fetch('/api/device-workspace-upload', {
-            credentials: 'same-origin',
-            headers: { 'X-Lobe-Upload-Ticket': ticket },
-            method: 'DELETE',
-            redirect: 'error',
-          });
-          if (response.status !== 204) throw new Error('Device rejected deletion');
-        } catch {
-          toast.error(t('workingPanel.files.permanent.failed', { path }));
-          return;
-        }
-        closeLocalFilesAt([path], deviceId);
-        toast.success(t('workingPanel.files.permanent.done', { name: entry.name }));
-        const parent = getParentRelativePath(entry.relativePath);
-        await afterWrite(parent ? { id: parent } : undefined).catch(() =>
-          toast.error(t('workingPanel.files.feedback.refreshFailed')),
-        );
-      });
+      if (!deviceId) return;
+      const kind = entry.isDirectory ? 'directory' : 'file';
+      const path = entry.isDirectory ? entry.path.replace(/\/+$/u, '') : entry.path;
+      confirmPermanentFileDeletion(
+        path,
+        t,
+        async () => {
+          try {
+            const { ticket } = await lambdaClient.device.prepareFileDeletion.mutate({
+              kind,
+              deviceId,
+              path,
+              workingDirectory,
+              ...(activeTopicId ? { topicId: activeTopicId } : {}),
+            });
+            const response = await fetch('/api/device-workspace-upload', {
+              credentials: 'same-origin',
+              headers: { 'X-Lobe-Upload-Ticket': ticket },
+              method: 'DELETE',
+              redirect: 'error',
+            });
+            if (response.status !== 204) throw new Error('Device rejected deletion');
+          } catch {
+            toast.error(
+              t(
+                kind === 'directory'
+                  ? 'workingPanel.files.permanent.folderFailed'
+                  : 'workingPanel.files.permanent.failed',
+                { path },
+              ),
+            );
+            if (kind === 'directory') await afterWrite().catch(() => {});
+            return;
+          }
+          closeLocalFilesAt([path], deviceId);
+          toast.success(t('workingPanel.files.permanent.done', { name: entry.name }));
+          const parent = getParentRelativePath(entry.relativePath);
+          await afterWrite(parent ? { id: parent } : undefined).catch(() =>
+            toast.error(t('workingPanel.files.feedback.refreshFailed')),
+          );
+        },
+        kind,
+      );
     },
     [activeTopicId, afterWrite, closeLocalFilesAt, deviceId, t, workingDirectory],
   );

@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 import uuid
-from receiver import InvalidTicket, claim_deletion, store_file, unlink_single_file, verify_ticket
+from receiver import InvalidTicket, ProtectedTree, remove_directory, claim_deletion, store_file, unlink_single_file, verify_ticket
 
 
 class UploadTests(unittest.TestCase):
@@ -82,3 +82,28 @@ class PermanentDeletionTests(unittest.TestCase):
             db = Path(d)/"claims.sqlite"
             self.assertTrue(claim_deletion(db, claims))
             self.assertFalse(claim_deletion(db, claims))
+
+    def test_recursive_folder_and_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            keep = root/"keep"
+            keep.mkdir()
+            (keep/"sentinel").write_bytes(b"keep")
+            folder = root/"selected"
+            (folder/"level"/"deeper").mkdir(parents=True)
+            (folder/"level"/"deeper"/"nested").write_bytes(b"remove")
+            (folder/"link").symlink_to(keep, target_is_directory=True)
+            (folder/"dangling").symlink_to(root/"not-present")
+            with self.assertRaises(IsADirectoryError):
+                unlink_single_file(root, ["selected"])
+            self.assertTrue(folder.exists())
+            remove_directory(root, ["selected"])
+            self.assertFalse(folder.exists())
+            self.assertEqual((keep/"sentinel").read_bytes(), b"keep")
+            (root/"link-to-directory").symlink_to(keep, target_is_directory=True)
+            remove_directory(root, ["link-to-directory"])
+            self.assertFalse((root/"link-to-directory").is_symlink())
+            self.assertTrue(keep.is_dir())
+            with self.assertRaises(ProtectedTree):
+                remove_directory(root, ["keep","sentinel"])
+            self.assertEqual((keep/"sentinel").read_bytes(),b"keep")

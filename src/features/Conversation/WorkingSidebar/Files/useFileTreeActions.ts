@@ -286,8 +286,7 @@ export const useFileTreeActions = ({
             permanentDeleteSupported &&
             entry &&
             node &&
-            !node.isFolder &&
-            !entry.isDirectory &&
+            node.id !== PROJECT_ROOT_NODE_ID &&
             !isDeletedNode(node, deletedPaths) &&
             (treeRef.current?.getSelectedIds().length ?? 0) <= 1
           ) {
@@ -367,7 +366,7 @@ export const useFileTreeActions = ({
           canPermanentlyDelete:
             !!permanentDeleteSupported &&
             !!deviceId &&
-            !node.data.isDirectory &&
+            node.id !== PROJECT_ROOT_NODE_ID &&
             (treeRef.current?.getSelectedIds().length ?? 0) <= 1,
         },
         (action) => runAction(action, node),

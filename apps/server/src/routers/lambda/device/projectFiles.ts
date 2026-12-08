@@ -161,15 +161,27 @@ export const projectFilesRouter = router({
       supportsPermanentFileDeletion({ ...input, userId: ctx.userId, workspaceId: ctx.workspaceId }),
     ),
   prepareFileDeletion: workspaceFileWriteProcedure
-    .input(z.object({ path: z.string().min(1) }))
+    .input(z.object({ path: z.string().min(1), kind: z.enum(['file', 'directory']).optional() }))
     .mutation(async ({ ctx, input }) => {
-      await assertDeviceOperable(ctx, input.deviceId, 'permanently delete a file');
+      await assertDeviceOperable(ctx, input.deviceId, 'permanently delete a workspace entry');
+      const device =
+        input.kind === 'directory'
+          ? await ctx.deviceModel.findByDeviceId(input.deviceId)
+          : undefined;
+      if (input.kind === 'directory' && !device) throw new TRPCError({ code: 'FORBIDDEN' });
+      const registeredRoots = [
+        device?.defaultCwd,
+        ...(device?.workingDirs ?? []).flatMap((dir) => [dir.path, dir.git?.activeWorktree]),
+      ].filter((path): path is string => !!path);
       return {
-        ticket: issueDeviceDeleteTicket({
-          ...input,
-          userId: ctx.userId,
-          workspaceId: ctx.workspaceId,
-        }),
+        ticket: issueDeviceDeleteTicket(
+          {
+            ...input,
+            userId: ctx.userId,
+            workspaceId: ctx.workspaceId,
+          },
+          registeredRoots,
+        ),
       };
     }),
   prepareFileUpload: workspaceFileWriteProcedure

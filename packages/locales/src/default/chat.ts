@@ -4571,6 +4571,11 @@ export default {
   'workingPanel.files.permanent.done': 'Permanently deleted {{name}}',
   'workingPanel.files.permanent.failed':
     'Could not delete {{path}}. Refresh the folder and check its permissions.',
+  'workingPanel.files.permanent.folderTitle': 'Permanently delete this folder?',
+  'workingPanel.files.permanent.folderDescription':
+    'This permanently deletes this folder and all files and subfolders inside it. They cannot be recovered in LobeHub.',
+  'workingPanel.files.permanent.folderFailed':
+    'Could not finish deleting {{path}}. Refresh the folder to see what remains. Workspace roots and mount points are protected.',
   'workingPanel.files.permanent.title': 'Delete this file permanently?',
   'workingPanel.files.actions.newFile': 'New File…',
   'workingPanel.files.actions.newFolder': 'New Folder…',

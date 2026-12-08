@@ -257,7 +257,7 @@ export const buildFileContextMenu = (
           ),
         ]
       : [],
-    writable && !isFolder && env.canPermanentlyDelete
+    writable && env.canPermanentlyDelete
       ? [
           item('permanent-delete', 'permanent-delete', t('workingPanel.files.permanent.action'), {
             danger: true,

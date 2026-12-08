@@ -67,7 +67,10 @@ export function supportsPermanentFileDeletion(target: Target) {
   return process.env.DEVICE_FILE_DELETE_ENABLED === '1' && Boolean(getDeviceUploadRoot(target));
 }
 
-export function issueDeviceDeleteTicket(target: Target & { path: string }) {
+export function issueDeviceDeleteTicket(
+  target: Target & { path: string; kind?: 'file' | 'directory' },
+  registeredRoots: string[] = [],
+) {
   const root = getDeviceUploadRoot(target);
   if (
     !root ||
@@ -75,14 +78,22 @@ export function issueDeviceDeleteTicket(target: Target & { path: string }) {
     !safePath(target.path) ||
     target.path.endsWith('/') ||
     !inside(target.workingDirectory, target.path) ||
-    !path.posix.relative(target.workingDirectory, target.path)
+    !path.posix.relative(target.workingDirectory, target.path) ||
+    (target.kind === 'directory' &&
+      registeredRoots.some((registered) => inside(target.path, registered)))
   ) {
     throw new Error('File is not available for permanent deletion');
   }
-  return signTicket({ path: path.posix.relative(root, target.path) }, 'DELETE:');
+  return signTicket(
+    {
+      ...(target.kind === 'directory' ? { kind: 'directory' as const } : {}),
+      path: path.posix.relative(root, target.path),
+    },
+    'DELETE:',
+  );
 }
 
-function signTicket(claims: { path: string; size?: number }, domain = '') {
+function signTicket(claims: { path: string; size?: number; kind?: 'directory' }, domain = '') {
   const key = readFileSync(process.env.DEVICE_FILE_UPLOAD_KEY_FILE!, 'ascii').trim();
   if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Device file signing key is unavailable');
   const payload = Buffer.from(

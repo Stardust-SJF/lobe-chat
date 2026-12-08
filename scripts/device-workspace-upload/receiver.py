@@ -85,6 +85,81 @@ def unlink_single_file(root, parts):
         os.fsync(parent)
 
 
+class ProtectedTree(ValueError):
+    """A protected mount or a changed entry blocks recursive removal."""
+
+
+@contextmanager
+def open_entry(name, flags, parent):
+    fd = os.open(name, flags, dir_fd=parent)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def mount_id(fd):
+    # Unlike st_dev, Linux mount IDs distinguish two bind mounts of one filesystem.
+    with open(f"/proc/self/fdinfo/{fd}", encoding="ascii") as info:
+        for line in info:
+            if line.startswith("mnt_id:"):
+                return int(line.split()[1])
+    raise ProtectedTree("Mount identity unavailable")
+
+
+def check_entry(parent, name, pinned):
+    current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if not os.path.samestat(current, os.fstat(pinned)):
+        raise ProtectedTree("Directory contents changed")
+
+
+def visit_tree(parent, name, mount, *, remove, original=None):
+    # O_PATH pins even dangling links and special files without opening their contents.
+    with open_entry(name, os.O_PATH | os.O_NOFOLLOW, parent) as entry:
+        pinned = os.fstat(entry)
+        if original is not None and not os.path.samestat(pinned, os.fstat(original)):
+            raise ProtectedTree("Selected folder changed")
+        parent_stat = os.fstat(parent)
+        if parent_stat.st_mode & stat.S_ISVTX and os.geteuid() not in (0, parent_stat.st_uid, pinned.st_uid):
+            raise PermissionError("Entry is protected by its parent directory")
+        mode = pinned.st_mode
+        if mount_id(entry) != mount:
+            raise ProtectedTree("Refusing to cross a mount point")
+        if not stat.S_ISDIR(mode):
+            if original is not None and not stat.S_ISLNK(mode):
+                raise ProtectedTree("The selected folder is now a file")
+            if remove:
+                check_entry(parent, name, entry)
+                os.unlink(name, dir_fd=parent)
+            return
+
+        with open_entry(".", DIRECTORY, entry) as directory:
+            if not os.access(".", os.W_OK | os.X_OK, dir_fd=directory) or os.fstatvfs(directory).f_flag & os.ST_RDONLY:
+                raise PermissionError("Directory is read-only")
+            # scandir uses the pinned directory, never a concatenated path or symlink target.
+            with os.scandir(directory) as children:
+                for child in children:
+                    visit_tree(directory, child.name, mount, remove=remove)
+        if remove:
+            check_entry(parent, name, entry)
+            os.rmdir(name, dir_fd=parent)
+
+
+def remove_directory(root, parts):
+    with parent_directory(root, parts[:-1]) as parent:
+        if not os.access(".", os.W_OK | os.X_OK, dir_fd=parent) or os.fstatvfs(parent).f_flag & os.ST_RDONLY:
+            raise PermissionError("Parent directory is read-only")
+        mount = mount_id(parent)
+        with open_entry(parts[-1], os.O_PATH | os.O_NOFOLLOW, parent) as original:
+            # Preflight the entire tree before the first unlink. Recheck mount and
+            # entry identities during removal as well. On concurrent changes, leave
+            # the remaining tree at its visible path for a refresh and a new decision.
+            visit_tree(parent, parts[-1], mount, remove=False, original=original)
+            check_entry(parent, parts[-1], original)
+            visit_tree(parent, parts[-1], mount, remove=True, original=original)
+            os.fsync(parent)
+
+
 def claim_deletion(db_path, claims):
     # Persist the one-use receipt before unlinking. A retry after a restart
     # must never remove a newly created file that has taken the same name.
@@ -118,19 +193,32 @@ class UploadHandler(BaseHTTPRequestHandler):
             return self.respond(400)
         try:
             claims, parts = verify_ticket(self.headers.get("X-Lobe-Upload-Ticket"), self.server.key, 0, deletion=True)
+        except InvalidTicket:
+            return self.respond(403)
+        if not self.server.delete_lock.acquire(blocking=False):
+            return self.respond(409)
+        try:
             if not claim_deletion(self.server.deletion_receipts, claims):
                 return self.respond(409)
-            unlink_single_file(self.server.root, parts)
-            print(f"workspace single file deleted tls={self.connection.version()}", flush=True)
+            kind = claims.get("kind", "file")
+            if kind == "directory":
+                remove_directory(self.server.root, parts)
+            elif kind == "file":
+                unlink_single_file(self.server.root, parts)
+            else:
+                return self.respond(403)
+            print(f"workspace {kind} deleted tls={self.connection.version()}", flush=True)
             return self.respond(204)
         except (InvalidTicket, PermissionError, NotADirectoryError):
             return self.respond(403)
         except FileNotFoundError:
             return self.respond(404)
-        except IsADirectoryError:
+        except (IsADirectoryError, ProtectedTree, RecursionError):
             return self.respond(409)
         except (OSError, sqlite3.Error):
             return self.respond(500)
+        finally:
+            self.server.delete_lock.release()
 
     def do_PUT(self):
         if self.path != "/api/device-workspace-upload":
@@ -175,6 +263,7 @@ class UploadServer(ThreadingHTTPServer):
         self.root, self.origin, self.key = root, origin, key
         self.deletion_receipts = os.environ.get("DEVICE_FILE_DELETE_RECEIPTS")
         self.tls = tls
+        self.delete_lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(4)
         self.seen = {}
         self.lock = threading.Lock()
