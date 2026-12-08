@@ -43,6 +43,7 @@ export interface FileMenuEnv {
   canDownload?: boolean;
   /** Paste has something to paste in this scope. */
   canPaste: boolean;
+  canPermanentlyDelete?: boolean;
   /** Publish is offered for this file (cloud, HTML only). */
   canPublish: boolean;
   canUpload?: boolean;
@@ -74,6 +75,7 @@ export type FileMenuAction =
   | 'openInSystem'
   | 'openInTerminal'
   | 'paste'
+  | 'permanent-delete'
   | 'publish'
   | 'refresh'
   | 'rename'
@@ -89,26 +91,27 @@ type Item = Exclude<NativeContextMenuItem, null>;
  * lucide `icon` for the web menu (and non-mac desktops), so the two stay alike.
  */
 const ACTION_ICONS: Record<FileMenuAction, { icon: LucideIcon; sfSymbol: SFSymbol }> = {
-  upload: { icon: UploadIcon, sfSymbol: 'arrow.up.doc' },
-  collapseAll: { icon: FoldVerticalIcon, sfSymbol: 'rectangle.compress.vertical' },
-  copy: { icon: CopyIcon, sfSymbol: 'doc.on.doc' },
-  copyPath: { icon: LinkIcon, sfSymbol: 'link' },
-  copyRelativePath: { icon: LinkIcon, sfSymbol: 'link' },
-  cut: { icon: ScissorsIcon, sfSymbol: 'scissors' },
-  download: { icon: DownloadIcon, sfSymbol: 'arrow.down.circle' },
-  duplicate: { icon: CopyPlusIcon, sfSymbol: 'plus.square.on.square' },
-  newFile: { icon: FilePlusIcon, sfSymbol: 'doc.badge.plus' },
-  newFolder: { icon: FolderPlusIcon, sfSymbol: 'folder.badge.plus' },
-  open: { icon: FileTextIcon, sfSymbol: 'doc' },
-  openInSystem: { icon: AppWindowIcon, sfSymbol: 'arrow.up.forward.app' },
-  openInTerminal: { icon: SquareTerminalIcon, sfSymbol: 'terminal' },
-  paste: { icon: ClipboardPasteIcon, sfSymbol: 'doc.on.clipboard' },
-  publish: { icon: Share2Icon, sfSymbol: 'square.and.arrow.up' },
-  refresh: { icon: RotateCwIcon, sfSymbol: 'arrow.clockwise' },
-  rename: { icon: PenLineIcon, sfSymbol: 'pencil' },
-  revealInSystem: { icon: FolderSearchIcon, sfSymbol: 'folder' },
-  showInReview: { icon: GitCompareArrowsIcon, sfSymbol: 'arrow.triangle.branch' },
-  trash: { icon: Trash2Icon, sfSymbol: 'trash' },
+  'upload': { icon: UploadIcon, sfSymbol: 'arrow.up.doc' },
+  'collapseAll': { icon: FoldVerticalIcon, sfSymbol: 'rectangle.compress.vertical' },
+  'copy': { icon: CopyIcon, sfSymbol: 'doc.on.doc' },
+  'copyPath': { icon: LinkIcon, sfSymbol: 'link' },
+  'copyRelativePath': { icon: LinkIcon, sfSymbol: 'link' },
+  'cut': { icon: ScissorsIcon, sfSymbol: 'scissors' },
+  'download': { icon: DownloadIcon, sfSymbol: 'arrow.down.circle' },
+  'duplicate': { icon: CopyPlusIcon, sfSymbol: 'plus.square.on.square' },
+  'newFile': { icon: FilePlusIcon, sfSymbol: 'doc.badge.plus' },
+  'newFolder': { icon: FolderPlusIcon, sfSymbol: 'folder.badge.plus' },
+  'open': { icon: FileTextIcon, sfSymbol: 'doc' },
+  'openInSystem': { icon: AppWindowIcon, sfSymbol: 'arrow.up.forward.app' },
+  'openInTerminal': { icon: SquareTerminalIcon, sfSymbol: 'terminal' },
+  'paste': { icon: ClipboardPasteIcon, sfSymbol: 'doc.on.clipboard' },
+  'publish': { icon: Share2Icon, sfSymbol: 'square.and.arrow.up' },
+  'refresh': { icon: RotateCwIcon, sfSymbol: 'arrow.clockwise' },
+  'rename': { icon: PenLineIcon, sfSymbol: 'pencil' },
+  'revealInSystem': { icon: FolderSearchIcon, sfSymbol: 'folder' },
+  'showInReview': { icon: GitCompareArrowsIcon, sfSymbol: 'arrow.triangle.branch' },
+  'permanent-delete': { icon: Trash2Icon, sfSymbol: 'trash' },
+  'trash': { icon: Trash2Icon, sfSymbol: 'trash' },
 };
 
 const joinGroups = (groups: Item[][]): NativeContextMenuItem[] => {
@@ -252,6 +255,13 @@ export const buildFileContextMenu = (
               danger: true,
             } as Partial<Item>,
           ),
+        ]
+      : [],
+    writable && !isFolder && env.canPermanentlyDelete
+      ? [
+          item('permanent-delete', 'permanent-delete', t('workingPanel.files.permanent.action'), {
+            danger: true,
+          }),
         ]
       : [],
   ]);

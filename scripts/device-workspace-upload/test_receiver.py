@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 import uuid
-from receiver import InvalidTicket, store_file, verify_ticket
+from receiver import InvalidTicket, claim_deletion, store_file, unlink_single_file, verify_ticket
 
 
 class UploadTests(unittest.TestCase):
@@ -40,3 +40,45 @@ class UploadTests(unittest.TestCase):
             self.assertFalse((Path(root)/"other").exists())
             store_file(root, ["empty"], 0, io.BytesIO())
             self.assertEqual((Path(root)/"empty").stat().st_size, 0)
+
+
+class PermanentDeletionTests(unittest.TestCase):
+    def test_exact_entry_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"work").mkdir()
+            original = root/"a.zip"
+            keep = root/"work"/"a.zip"
+            original.write_bytes(b"test")
+            keep.write_bytes(b"test")
+            unlink_single_file(root, ["a.zip"])
+            self.assertFalse(original.exists())
+            self.assertEqual(keep.read_bytes(), b"test")
+            link = root/"link"
+            link.symlink_to(keep)
+            unlink_single_file(root, ["link"])
+            self.assertFalse(link.is_symlink())
+            self.assertEqual(keep.read_bytes(), b"test")
+            with self.assertRaises(IsADirectoryError):
+                unlink_single_file(root, ["work"])
+            (root/"redirect").symlink_to(root/"work", target_is_directory=True)
+            with self.assertRaises(OSError):
+                unlink_single_file(root, ["redirect", "a.zip"])
+            self.assertTrue(keep.is_file())
+
+    def test_signatures_are_method_bound_and_deletes_are_single_use(self):
+        key = bytes(range(32))
+        claims = {"id":str(uuid.uuid4()), "exp":int(time.time())+60, "path":"folder/one"}
+        def ticket(value, signature_prefix):
+            payload = base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=")
+            tag = base64.urlsafe_b64encode(hmac.digest(key,signature_prefix+payload,"sha256")).rstrip(b"=")
+            return (payload+b"."+tag).decode()
+        delete = ticket(claims,b"DELETE:")
+        uploaded = ticket({**claims,"size":0},b"")
+        self.assertEqual(verify_ticket(delete,key,0,deletion=True)[1], ["folder","one"])
+        for token, deletion in [(delete, False),(uploaded, True),(ticket({**claims,"path":"../x"},b"DELETE:"),True)]:
+            with self.assertRaises(InvalidTicket): verify_ticket(token,key,0,deletion=deletion)
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d)/"claims.sqlite"
+            self.assertTrue(claim_deletion(db, claims))
+            self.assertFalse(claim_deletion(db, claims))

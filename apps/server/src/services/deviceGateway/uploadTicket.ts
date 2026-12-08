@@ -59,20 +59,38 @@ export function issueDeviceUploadTicket(
   ) {
     throw new Error('File or destination is not available for upload');
   }
-  const key = readFileSync(process.env.DEVICE_FILE_UPLOAD_KEY_FILE!, 'ascii').trim();
-  if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Upload signing key is unavailable');
   const relativeFile = path.posix.relative(root, path.posix.join(directory, name));
+  return signTicket({ path: relativeFile, size });
+}
+
+export function supportsPermanentFileDeletion(target: Target) {
+  return process.env.DEVICE_FILE_DELETE_ENABLED === '1' && Boolean(getDeviceUploadRoot(target));
+}
+
+export function issueDeviceDeleteTicket(target: Target & { path: string }) {
+  const root = getDeviceUploadRoot(target);
+  if (
+    !root ||
+    !supportsPermanentFileDeletion(target) ||
+    !safePath(target.path) ||
+    target.path.endsWith('/') ||
+    !inside(target.workingDirectory, target.path) ||
+    !path.posix.relative(target.workingDirectory, target.path)
+  ) {
+    throw new Error('File is not available for permanent deletion');
+  }
+  return signTicket({ path: path.posix.relative(root, target.path) }, 'DELETE:');
+}
+
+function signTicket(claims: { path: string; size?: number }, domain = '') {
+  const key = readFileSync(process.env.DEVICE_FILE_UPLOAD_KEY_FILE!, 'ascii').trim();
+  if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Device file signing key is unavailable');
   const payload = Buffer.from(
-    JSON.stringify({
-      exp: Math.floor(Date.now() / 1000) + 120,
-      id: randomUUID(),
-      path: relativeFile,
-      size,
-    }),
+    JSON.stringify({ ...claims, exp: Math.floor(Date.now() / 1000) + 120, id: randomUUID() }),
   ).toString('base64url');
-  return (
-    payload +
-    '.' +
-    createHmac('sha256', Buffer.from(key, 'hex')).update(payload).digest('base64url')
-  );
+  const tag = createHmac('sha256', Buffer.from(key, 'hex'))
+    .update(domain)
+    .update(payload)
+    .digest('base64url');
+  return payload + '.' + tag;
 }

@@ -14,7 +14,9 @@ import {
 import {
   DEVICE_UPLOAD_LIMIT,
   getDeviceUploadRoot,
+  issueDeviceDeleteTicket,
   issueDeviceUploadTicket,
+  supportsPermanentFileDeletion,
 } from '@/server/services/deviceGateway/uploadTicket';
 
 import {
@@ -153,6 +155,23 @@ export const projectFilesRouter = router({
     .query(({ ctx, input }) =>
       Boolean(getDeviceUploadRoot({ ...input, userId: ctx.userId, workspaceId: ctx.workspaceId })),
     ),
+  getPermanentFileDeleteSupport: deviceProcedure
+    .input(workspaceFileInput)
+    .query(({ ctx, input }) =>
+      supportsPermanentFileDeletion({ ...input, userId: ctx.userId, workspaceId: ctx.workspaceId }),
+    ),
+  prepareFileDeletion: workspaceFileWriteProcedure
+    .input(z.object({ path: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      await assertDeviceOperable(ctx, input.deviceId, 'permanently delete a file');
+      return {
+        ticket: issueDeviceDeleteTicket({
+          ...input,
+          userId: ctx.userId,
+          workspaceId: ctx.workspaceId,
+        }),
+      };
+    }),
   prepareFileUpload: workspaceFileWriteProcedure
     .input(
       z.object({

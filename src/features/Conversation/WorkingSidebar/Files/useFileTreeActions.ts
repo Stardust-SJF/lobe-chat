@@ -38,6 +38,7 @@ interface UseFileTreeActionsParams {
   nodes: Node[];
   onClearDisplayFilter: () => void;
   onCollapseAll: () => void;
+  permanentDeleteSupported?: boolean;
   projectRoot: string;
   /** The tree is the topic's temporary sandbox, whose files can be downloaded. */
   sandboxEphemeral?: boolean;
@@ -89,6 +90,7 @@ export const useFileTreeActions = ({
   sandboxTopicId,
   treeRef,
   uploadInto,
+  permanentDeleteSupported,
   workingDirectory,
 }: UseFileTreeActionsParams) => {
   const { t } = useTranslation('chat');
@@ -279,6 +281,20 @@ export const useFileTreeActions = ({
           if (node) treeRef.current?.startRenaming(node.id);
           return;
         }
+        case 'permanent-delete': {
+          if (
+            permanentDeleteSupported &&
+            entry &&
+            node &&
+            !node.isFolder &&
+            !entry.isDirectory &&
+            !isDeletedNode(node, deletedPaths) &&
+            (treeRef.current?.getSelectedIds().length ?? 0) <= 1
+          ) {
+            ops.permanentlyDelete(entry);
+          }
+          return;
+        }
         case 'trash': {
           if (node) ops.trash(entriesFor(node));
           return;
@@ -295,6 +311,8 @@ export const useFileTreeActions = ({
     },
     [
       copyText,
+      deletedPaths,
+      permanentDeleteSupported,
       downloadSandboxFile,
       uploadInto,
       entriesFor,
@@ -320,7 +338,7 @@ export const useFileTreeActions = ({
       readOnly: isSandbox,
       trashName: ops.trashName,
     }),
-    [canDownload, isRemote, isSandbox, ops.canPaste, ops.canUseTerminal, ops.trashName],
+    [canDownload, isRemote, isSandbox, ops.canPaste, ops.canUseTerminal, ops.trashName, uploadInto],
   );
 
   const getBlankContextMenuItems = useCallback(
@@ -344,12 +362,30 @@ export const useFileTreeActions = ({
       };
       return buildFileContextMenu(
         target,
-        menuEnv(canOfferFile(node.data.path, !!node.isFolder)),
+        {
+          ...menuEnv(canOfferFile(node.data.path, !!node.isFolder)),
+          canPermanentlyDelete:
+            !!permanentDeleteSupported &&
+            !!deviceId &&
+            !node.data.isDirectory &&
+            (treeRef.current?.getSelectedIds().length ?? 0) <= 1,
+        },
         (action) => runAction(action, node),
         t,
       );
     },
-    [canOfferFile, deletedPaths, dirtyFilePaths, getBlankContextMenuItems, menuEnv, runAction, t],
+    [
+      canOfferFile,
+      deletedPaths,
+      dirtyFilePaths,
+      getBlankContextMenuItems,
+      menuEnv,
+      runAction,
+      t,
+      deviceId,
+      permanentDeleteSupported,
+      treeRef,
+    ],
   );
 
   const isMac = useMemo(() => isMacOS(), []);

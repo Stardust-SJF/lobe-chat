@@ -4563,6 +4563,15 @@ export default {
   'workingPanel.files.upload.exists': 'A file with this name already exists.',
   'workingPanel.files.upload.failed':
     'Upload failed. Check the destination and file size (maximum 200 MiB).',
+  'workingPanel.files.permanent.action': 'Delete permanently…',
+  'workingPanel.files.permanent.cancel': 'Cancel',
+  'workingPanel.files.permanent.confirm': 'Delete permanently',
+  'workingPanel.files.permanent.description':
+    'All agents on this device will lose access to this file. It cannot be recovered in LobeHub.',
+  'workingPanel.files.permanent.done': 'Permanently deleted {{name}}',
+  'workingPanel.files.permanent.failed':
+    'Could not delete {{path}}. Refresh the folder and check its permissions.',
+  'workingPanel.files.permanent.title': 'Delete this file permanently?',
   'workingPanel.files.actions.newFile': 'New File…',
   'workingPanel.files.actions.newFolder': 'New Folder…',
   'workingPanel.files.actions.openInSystem': 'Open in System',

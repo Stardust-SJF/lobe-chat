@@ -499,6 +499,20 @@ const Files = memo<FilesProps>(
       () =>
         lambdaClient.device.getFileUploadSupport.query({ deviceId: deviceId!, workingDirectory }),
     );
+    const { data: permanentDeleteSupported } = useClientDataSWR(
+      deviceId &&
+        !isSandbox &&
+        typeof window !== 'undefined' &&
+        window.location.protocol === 'https:' &&
+        window.isSecureContext
+        ? ['device-permanent-file-delete', deviceId, workingDirectory]
+        : null,
+      () =>
+        lambdaClient.device.getPermanentFileDeleteSupport.query({
+          deviceId: deviceId!,
+          workingDirectory,
+        }),
+    );
     const [uploading, setUploading] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
     const destination = useRef<{
@@ -522,6 +536,7 @@ const Files = memo<FilesProps>(
     );
 
     const actions = useFileTreeActions({
+      permanentDeleteSupported: !!permanentDeleteSupported,
       deletedPaths,
       deviceId,
       dirtyFilePaths,

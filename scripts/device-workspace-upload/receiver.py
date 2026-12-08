@@ -4,7 +4,9 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 import ssl
+import stat
 import threading
 import time
 from contextlib import contextmanager
@@ -20,17 +22,19 @@ class InvalidTicket(ValueError):
     pass
 
 
-def verify_ticket(raw, key, size):
+def verify_ticket(raw, key, size, *, deletion=False):
     if not raw or len(raw) > 16384:
         raise InvalidTicket()
     try:
         payload, tag = raw.split(".")
-        expected = base64.urlsafe_b64encode(hmac.digest(key, payload.encode("ascii"), "sha256")).rstrip(b"=")
+        signed = (b"DELETE:" if deletion else b"") + payload.encode("ascii")
+        expected = base64.urlsafe_b64encode(hmac.digest(key, signed, "sha256")).rstrip(b"=")
         if not hmac.compare_digest(expected, tag.encode("ascii")):
             raise InvalidTicket()
         claims = json.loads(base64.b64decode(payload + "=" * (-len(payload) % 4), altchars=b"-_", validate=True))
         parts = claims["path"].split("/")
-        if (claims["size"] != size or not 0 <= size <= MAX_BYTES or
+        invalid_size = ("size" in claims) if deletion else (claims.get("size") != size or not 0 <= size <= MAX_BYTES)
+        if (invalid_size or
                 not time.time() <= claims["exp"] <= time.time() + 125 or
                 not re.fullmatch(r"[a-f0-9-]{36}", claims["id"]) or
                 any(p in ("", ".", "..") or re.search(r"[\\\x00-\x1f\x7f]", p) for p in parts)):
@@ -71,6 +75,30 @@ def store_file(root, parts, size, stream):
             os.fsync(parent)
 
 
+def unlink_single_file(root, parts):
+    with parent_directory(root, parts[:-1]) as parent:
+        mode = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False).st_mode
+        if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+            raise IsADirectoryError("Only a single file or link can be removed")
+        # unlinkat with no AT_REMOVEDIR cannot recurse or follow the final symlink.
+        os.unlink(parts[-1], dir_fd=parent)
+        os.fsync(parent)
+
+
+def claim_deletion(db_path, claims):
+    # Persist the one-use receipt before unlinking. A retry after a restart
+    # must never remove a newly created file that has taken the same name.
+    con = sqlite3.connect(db_path, timeout=5)
+    try:
+        with con:
+            con.execute("CREATE TABLE IF NOT EXISTS spent (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
+            con.execute("DELETE FROM spent WHERE expires < ?", (int(time.time()),))
+            inserted = con.execute("INSERT OR IGNORE INTO spent VALUES (?, ?)", (claims["id"], claims["exp"]))
+            return inserted.rowcount == 1
+    finally:
+        con.close()
+
+
 class UploadHandler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass  # The proxy and client do not need filenames or capabilities in logs.
@@ -80,6 +108,29 @@ class UploadHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
+
+    def do_DELETE(self):
+        if self.path != "/api/device-workspace-upload" or not self.server.deletion_receipts:
+            return self.respond(404)
+        if self.headers.get("Origin") != self.server.origin:
+            return self.respond(403)
+        if self.headers.get_all("Content-Length") not in (None, ["0"]) or self.headers.get("Transfer-Encoding"):
+            return self.respond(400)
+        try:
+            claims, parts = verify_ticket(self.headers.get("X-Lobe-Upload-Ticket"), self.server.key, 0, deletion=True)
+            if not claim_deletion(self.server.deletion_receipts, claims):
+                return self.respond(409)
+            unlink_single_file(self.server.root, parts)
+            print(f"workspace single file deleted tls={self.connection.version()}", flush=True)
+            return self.respond(204)
+        except (InvalidTicket, PermissionError, NotADirectoryError):
+            return self.respond(403)
+        except FileNotFoundError:
+            return self.respond(404)
+        except IsADirectoryError:
+            return self.respond(409)
+        except (OSError, sqlite3.Error):
+            return self.respond(500)
 
     def do_PUT(self):
         if self.path != "/api/device-workspace-upload":
@@ -122,6 +173,7 @@ class UploadServer(ThreadingHTTPServer):
     def __init__(self, address, root, origin, key, tls):
         super().__init__(address, UploadHandler)
         self.root, self.origin, self.key = root, origin, key
+        self.deletion_receipts = os.environ.get("DEVICE_FILE_DELETE_RECEIPTS")
         self.tls = tls
         self.slots = threading.BoundedSemaphore(4)
         self.seen = {}

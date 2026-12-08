@@ -781,3 +781,22 @@ describe('useFileTreeActions — refresh, terminal and remote', () => {
     expect(menu(PROJECT_ROOT_NODE_ID).map((item) => item?.key)).toContain('refresh');
   });
 });
+
+it('offers permanent deletion only for one existing file on the enabled device', () => {
+  const { menu, view } = setup({ deviceId: 'example', permanentDeleteSupported: true });
+  const action = (id: string) => menu(id).some((item) => item.key === 'permanent-delete');
+  expect(action('root.ts')).toBe(true);
+  expect(action('src/')).toBe(false);
+  expect(action('gone.ts')).toBe(false);
+  expect(
+    view.result.current.getBlankContextMenuItems().some((item) => item?.key === 'permanent-delete'),
+  ).toBe(false);
+  handle.getSelectedIds.mockReturnValue(['root.ts', 'src/app.ts']);
+  expect(action('root.ts')).toBe(false);
+  handle.getSelectedIds.mockReturnValue([]);
+  expect(
+    setup({ deviceId: 'other' })
+      .menu('root.ts')
+      .some((item) => item.key === 'permanent-delete'),
+  ).toBe(false);
+});

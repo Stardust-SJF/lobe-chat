@@ -15,12 +15,14 @@ import type {
   ExplorerTreeNameCheck,
   ExplorerTreeNode,
 } from '@/features/ExplorerTree';
+import { lambdaClient } from '@/libs/trpc/client';
 import { localFileService } from '@/services/electron/localFileService';
 import { projectFileService, refreshProjectFiles } from '@/services/projectFile';
 import { useChatStore } from '@/store/chat';
 import { useGlobalStore } from '@/store/global';
 import { getPlatform } from '@/utils/platform';
 
+import { confirmPermanentFileDeletion } from './confirmPermanentFileDeletion';
 import { getFileClipboardScopeKey, useFileClipboardStore } from './fileClipboard';
 import { getFreeCopyName, type SiblingEntry, validateFileName } from './fileNameValidation';
 import { classifyFileOpError } from './fileOpErrors';
@@ -595,6 +597,40 @@ export const useFileOperations = ({
     ],
   );
 
+  const permanentlyDelete = useCallback(
+    (entry: ProjectFileIndexEntry) => {
+      if (!deviceId || entry.isDirectory) return;
+      const path = entry.path;
+      confirmPermanentFileDeletion(path, t, async () => {
+        try {
+          const { ticket } = await lambdaClient.device.prepareFileDeletion.mutate({
+            deviceId,
+            path,
+            workingDirectory,
+            ...(activeTopicId ? { topicId: activeTopicId } : {}),
+          });
+          const response = await fetch('/api/device-workspace-upload', {
+            credentials: 'same-origin',
+            headers: { 'X-Lobe-Upload-Ticket': ticket },
+            method: 'DELETE',
+            redirect: 'error',
+          });
+          if (response.status !== 204) throw new Error('Device rejected deletion');
+        } catch {
+          toast.error(t('workingPanel.files.permanent.failed', { path }));
+          return;
+        }
+        closeLocalFilesAt([path], deviceId);
+        toast.success(t('workingPanel.files.permanent.done', { name: entry.name }));
+        const parent = getParentRelativePath(entry.relativePath);
+        await afterWrite(parent ? { id: parent } : undefined).catch(() =>
+          toast.error(t('workingPanel.files.feedback.refreshFailed')),
+        );
+      });
+    },
+    [activeTopicId, afterWrite, closeLocalFilesAt, deviceId, t, workingDirectory],
+  );
+
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -652,6 +688,7 @@ export const useFileOperations = ({
     openInSystem,
     openInTerminal,
     paste,
+    permanentlyDelete,
     putOnClipboard,
     refresh,
     refreshing,

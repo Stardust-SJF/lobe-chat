@@ -5,7 +5,12 @@ import path from 'node:path';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { getDeviceUploadRoot, issueDeviceUploadTicket } from './uploadTicket';
+import {
+  getDeviceUploadRoot,
+  issueDeviceDeleteTicket,
+  issueDeviceUploadTicket,
+  supportsPermanentFileDeletion,
+} from './uploadTicket';
 
 const target = {
   deviceId: 'example',
@@ -26,6 +31,30 @@ it('binds one filename, destination and size to the configured personal device a
     vi.stubEnv('DEVICE_FILE_UPLOAD_OWNER', target.userId);
     vi.stubEnv('DEVICE_FILE_UPLOAD_DEVICE', target.deviceId);
     vi.stubEnv('DEVICE_FILE_UPLOAD_ROOT', target.workingDirectory);
+    const deletion = { ...target, path: target.directory + '/' + target.name };
+    vi.stubEnv('DEVICE_FILE_DELETE_ENABLED', '0');
+    expect(supportsPermanentFileDeletion(target)).toBe(false);
+    expect(() => issueDeviceDeleteTicket(deletion)).toThrow();
+    vi.stubEnv('DEVICE_FILE_DELETE_ENABLED', '1');
+    const [deletionBody, deleteTag] = issueDeviceDeleteTicket(deletion).split('.');
+    expect(deleteTag).toBe(
+      createHmac('sha256', Buffer.from(key, 'hex'))
+        .update('DELETE:')
+        .update(deletionBody)
+        .digest('base64url'),
+    );
+    expect(JSON.parse(Buffer.from(deletionBody, 'base64url').toString()).path).toBe('data/例.zip');
+    for (const change of [
+      { path: target.workingDirectory },
+      { path: '/project/../etc/config' },
+      { path: '/project/dir/' },
+      { path: '/other/file' },
+      { userId: 'other' },
+      { deviceId: 'other' },
+      { workspaceId: 'other' },
+    ]) {
+      expect(() => issueDeviceDeleteTicket({ ...deletion, ...change })).toThrow();
+    }
     const [payload, signature] = issueDeviceUploadTicket(target).split('.');
     expect(signature).toBe(
       createHmac('sha256', Buffer.from(key, 'hex')).update(payload).digest('base64url'),
