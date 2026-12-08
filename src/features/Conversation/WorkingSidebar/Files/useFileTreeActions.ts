@@ -46,6 +46,7 @@ interface UseFileTreeActionsParams {
   /** Set when the tree is showing a cloud sandbox's workspace rather than a disk. */
   sandboxTopicId?: string;
   treeRef: RefObject<ExplorerTreeHandle | null>;
+  uploadInto?: (directory: string) => void;
   workingDirectory: string;
 }
 
@@ -87,6 +88,7 @@ export const useFileTreeActions = ({
   sandboxInstanceId,
   sandboxTopicId,
   treeRef,
+  uploadInto,
   workingDirectory,
 }: UseFileTreeActionsParams) => {
   const { t } = useTranslation('chat');
@@ -215,6 +217,10 @@ export const useFileTreeActions = ({
       const folderId = targetFolderId(node);
       const folderPath = ops.toAbsolute(folderRel(folderId));
       switch (action) {
+        case 'upload': {
+          uploadInto?.(folderPath);
+          return;
+        }
         case 'newFile':
         case 'newFolder': {
           startCreate(folderId, action === 'newFile' ? 'file' : 'folder');
@@ -290,6 +296,7 @@ export const useFileTreeActions = ({
     [
       copyText,
       downloadSandboxFile,
+      uploadInto,
       entriesFor,
       onCollapseAll,
       openNode,
@@ -305,6 +312,7 @@ export const useFileTreeActions = ({
   const menuEnv = useCallback(
     (canPublish: boolean) => ({
       canDownload,
+      canUpload: !!uploadInto,
       canPaste: ops.canPaste,
       canPublish,
       canUseTerminal: ops.canUseTerminal,
@@ -429,7 +437,7 @@ export const useFileTreeActions = ({
     pendingCreate: !!pendingCreate,
     refresh: ops.refresh,
     revealUploaded: ops.revealUploaded,
-    uploadDirectory: () => ops.toAbsolute(folderRel(selectedFolder())),
+    directoryForNode: (node: Node | null) => ops.toAbsolute(folderRel(targetFolderId(node))),
     refreshing: ops.refreshing,
     startCreateFromHeader: isSandbox ? undefined : startCreateFromHeader,
     validateName: ops.validateName,

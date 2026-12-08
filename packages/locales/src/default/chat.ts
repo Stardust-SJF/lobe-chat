@@ -4557,6 +4557,8 @@ export default {
   'workingPanel.files.actions.more': 'More',
   'workingPanel.files.actions.moveToTrash': 'Move to {{trash}}',
   'workingPanel.files.actions.upload': 'Upload to current folder…',
+  'workingPanel.files.upload.toDirectory': 'Upload to {{directory}}…',
+  'workingPanel.files.upload.single': 'Drop one file at a time.',
   'workingPanel.files.upload.done': 'Uploaded {{name}}',
   'workingPanel.files.upload.exists': 'A file with this name already exists.',
   'workingPanel.files.upload.failed':

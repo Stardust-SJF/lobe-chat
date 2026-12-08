@@ -487,25 +487,6 @@ const Files = memo<FilesProps>(
       [collapsedChildren, entries],
     );
     const deletedPaths = useMemo(() => new Set(gitFiles?.deleted ?? []), [gitFiles?.deleted]);
-    const actions = useFileTreeActions({
-      deletedPaths,
-      deviceId,
-      dirtyFilePaths,
-      expandedIds,
-      hasDisplayFilter,
-      invalidateCollapsedChildren,
-      knownEntries,
-      nodes,
-      onClearDisplayFilter: clearDisplayFilter,
-      onCollapseAll: handleCollapseAll,
-      projectRoot,
-      sandboxEphemeral,
-      sandboxInstanceId,
-      sandboxTopicId,
-      treeRef,
-      workingDirectory,
-    });
-
     const activeTopicId = useChatStore((state) => state.activeTopicId);
     const { data: uploadSupported } = useClientDataSWR(
       deviceId &&
@@ -526,20 +507,53 @@ const Files = memo<FilesProps>(
       topicId?: string;
       workingDirectory: string;
     } | null>(null);
-    const pickUpload = useCallback(() => {
-      if (!deviceId || uploading) return;
-      destination.current = {
-        deviceId,
-        directory: actions.uploadDirectory(),
-        topicId: activeTopicId ?? undefined,
-        workingDirectory,
-      };
-      fileInput.current?.click();
-    }, [actions, activeTopicId, deviceId, uploading, workingDirectory]);
+    const pickUpload = useCallback(
+      (directory: string) => {
+        if (!deviceId || uploading) return;
+        destination.current = {
+          deviceId,
+          directory,
+          topicId: activeTopicId ?? undefined,
+          workingDirectory,
+        };
+        fileInput.current?.click();
+      },
+      [activeTopicId, deviceId, uploading, workingDirectory],
+    );
 
-    const uploadFile = async (file?: File) => {
-      const target = destination.current;
-      if (!file || !target) return;
+    const actions = useFileTreeActions({
+      deletedPaths,
+      deviceId,
+      dirtyFilePaths,
+      expandedIds,
+      hasDisplayFilter,
+      invalidateCollapsedChildren,
+      knownEntries,
+      nodes,
+      onClearDisplayFilter: clearDisplayFilter,
+      onCollapseAll: handleCollapseAll,
+      projectRoot,
+      sandboxEphemeral,
+      sandboxInstanceId,
+      sandboxTopicId,
+      treeRef,
+      uploadInto: uploadSupported && !uploading ? pickUpload : undefined,
+      workingDirectory,
+    });
+
+    const [pressed, setPressed] = useState<{
+      deviceId?: string;
+      projectRoot: string;
+      directory: string;
+    } | null>(null);
+    const currentDirectory =
+      pressed?.deviceId === deviceId && pressed?.projectRoot === projectRoot
+        ? pressed.directory
+        : projectRoot;
+    const busy = useRef(false);
+    const uploadFile = async (file: File | undefined, target = destination.current) => {
+      if (!file || !target || busy.current) return;
+      busy.current = true;
       setUploading(true);
       try {
         const { ticket } = await lambdaClient.device.prepareFileUpload.mutate({
@@ -564,7 +578,11 @@ const Files = memo<FilesProps>(
           );
           return;
         }
-        toast.success(t('workingPanel.files.upload.done', { name: file.name }));
+        toast.success(
+          t('workingPanel.files.upload.done', {
+            name: target.directory.replace(/\/$/, '') + '/' + file.name,
+          }),
+        );
         clearDisplayFilter();
         await actions
           .revealUploaded(target.directory.replace(/\/$/, '') + '/' + file.name)
@@ -572,8 +590,28 @@ const Files = memo<FilesProps>(
       } catch {
         toast.error(t('workingPanel.files.upload.failed'));
       } finally {
+        busy.current = false;
         setUploading(false);
       }
+    };
+
+    const dropFile = (event: React.DragEvent<HTMLElement>, directory: string) => {
+      if (!event.dataTransfer.types.includes('Files') || !deviceId || isSandbox) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!uploadSupported || busy.current) return;
+      const files = event.dataTransfer.files;
+      const entry = event.dataTransfer.items?.[0]?.webkitGetAsEntry?.();
+      if (files.length !== 1 || entry?.isDirectory) {
+        toast.error(t('workingPanel.files.upload.single'));
+        return;
+      }
+      void uploadFile(files[0], {
+        deviceId,
+        directory,
+        topicId: activeTopicId ?? undefined,
+        workingDirectory,
+      });
     };
 
     // Tree-level actions live behind "…" so the header keeps room: creating at
@@ -602,8 +640,10 @@ const Files = memo<FilesProps>(
                       disabled: uploading,
                       icon: <UploadIcon size={14} />,
                       key: 'upload-file',
-                      label: t('workingPanel.files.actions.upload'),
-                      onClick: pickUpload,
+                      label: t('workingPanel.files.upload.toDirectory', {
+                        directory: currentDirectory,
+                      }),
+                      onClick: () => pickUpload(currentDirectory),
                     },
                   ]
                 : []),
@@ -626,7 +666,7 @@ const Files = memo<FilesProps>(
           type: 'checkbox' as const,
         },
       ],
-      [actions, hideIgnored, pickUpload, t, uploadSupported, uploading],
+      [actions, currentDirectory, hideIgnored, pickUpload, t, uploadSupported, uploading],
     );
 
     const isEmpty = displayEntries.length === 0;
@@ -668,7 +708,17 @@ const Files = memo<FilesProps>(
     }
 
     return (
-      <Flexbox height={'100%'} style={{ overflow: 'hidden' }} width={'100%'}>
+      <Flexbox
+        height={'100%'}
+        style={{ overflow: 'hidden' }}
+        width={'100%'}
+        onDrop={(event) => dropFile(event, projectRoot)}
+        onDragOverCapture={(event) => {
+          if (!deviceId || isSandbox || !event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = uploadSupported && !uploading ? 'copy' : 'none';
+        }}
+      >
         <input
           hidden
           ref={fileInput}
@@ -779,6 +829,12 @@ const Files = memo<FilesProps>(
               onNodeClick={actions.handleNodeClick}
               onNodeDragStart={actions.handleNodeDragStart}
               onTreeKeyDown={actions.handleTreeKeyDown}
+              onExternalDrop={({ nativeEvent, targetNode }) =>
+                dropFile(nativeEvent, actions.directoryForNode(targetNode))
+              }
+              onNodePress={(node) =>
+                setPressed({ deviceId, projectRoot, directory: actions.directoryForNode(node) })
+              }
             />
           </div>
         )}

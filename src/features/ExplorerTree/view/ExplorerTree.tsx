@@ -745,6 +745,14 @@ function ExplorerTreeInner<TData>(props: ExplorerTreeInnerProps<TData>) {
         onDragStart={handleDragStart}
         onDropCapture={handleDropCapture}
         onKeyDown={handleKeyDown}
+        onPointerDownCapture={(event) => {
+          if (event.button !== 0 || !propsRef.current.onNodePress) return;
+          const row = getItemPathFromHostEvent(event);
+          const a = adapterRef.current;
+          const id = row && a.idByPath.get(row);
+          const node = id && a.nodeById.get(id);
+          if (node) propsRef.current.onNodePress(node);
+        }}
       />
       {hint && <NameInputHint hint={hint} />}
     </>

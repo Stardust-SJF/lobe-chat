@@ -148,6 +148,7 @@ export interface ExplorerTreeProps<TData = unknown> {
   onMove?: (event: ExplorerTreeMoveEvent<TData>) => boolean | void | Promise<boolean | void>;
   onNodeClick?: (node: ExplorerTreeNode<TData>, event: MouseEvent<HTMLElement>) => void;
   onNodeDragStart?: (node: ExplorerTreeNode<TData>, event: DragEvent<HTMLElement>) => void;
+  onNodePress?: (node: ExplorerTreeNode<TData>) => void;
   onRenameError?: (error: unknown, node: ExplorerTreeNode<TData>) => void;
   onSelectedChange?: (ids: string[]) => void;
   /**

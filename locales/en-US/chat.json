@@ -3839,6 +3839,8 @@
   "workingPanel.files.upload.done": "Uploaded {{name}}",
   "workingPanel.files.upload.exists": "A file with this name already exists.",
   "workingPanel.files.upload.failed": "Upload failed. Check the destination and file size (maximum 200 MiB).",
+  "workingPanel.files.upload.single": "Drop one file at a time.",
+  "workingPanel.files.upload.toDirectory": "Upload to {{directory}}…",
   "workingPanel.files.validation.empty": "A file or folder name must be provided",
   "workingPanel.files.validation.exists": "\"{{name}}\" already exists here. Choose a different name.",
   "workingPanel.files.validation.invalidChars": "Names can't contain < > : \" / \\ | ? * or control characters",

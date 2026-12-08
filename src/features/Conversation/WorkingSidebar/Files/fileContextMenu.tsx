@@ -20,6 +20,7 @@ import {
   Share2Icon,
   SquareTerminalIcon,
   Trash2Icon,
+  UploadIcon,
 } from 'lucide-react';
 
 import type { NativeContextMenuItem } from '@/libs/contextMenu/types';
@@ -44,6 +45,7 @@ export interface FileMenuEnv {
   canPaste: boolean;
   /** Publish is offered for this file (cloud, HTML only). */
   canPublish: boolean;
+  canUpload?: boolean;
   /** The in-app terminal is available (desktop, local workspace). */
   canUseTerminal: boolean;
   isRemote: boolean;
@@ -77,7 +79,8 @@ export type FileMenuAction =
   | 'rename'
   | 'revealInSystem'
   | 'showInReview'
-  | 'trash';
+  | 'trash'
+  | 'upload';
 
 type Item = Exclude<NativeContextMenuItem, null>;
 
@@ -86,6 +89,7 @@ type Item = Exclude<NativeContextMenuItem, null>;
  * lucide `icon` for the web menu (and non-mac desktops), so the two stay alike.
  */
 const ACTION_ICONS: Record<FileMenuAction, { icon: LucideIcon; sfSymbol: SFSymbol }> = {
+  upload: { icon: UploadIcon, sfSymbol: 'arrow.up.doc' },
   collapseAll: { icon: FoldVerticalIcon, sfSymbol: 'rectangle.compress.vertical' },
   copy: { icon: CopyIcon, sfSymbol: 'doc.on.doc' },
   copyPath: { icon: LinkIcon, sfSymbol: 'link' },
@@ -157,6 +161,9 @@ export const buildFileContextMenu = (
     ? [
         item('new-file', 'newFile', t('workingPanel.files.actions.newFile')),
         item('new-folder', 'newFolder', t('workingPanel.files.actions.newFolder')),
+        ...(env.canUpload
+          ? [item('upload-file', 'upload', t('workingPanel.files.actions.upload'))]
+          : []),
       ]
     : [];
 
