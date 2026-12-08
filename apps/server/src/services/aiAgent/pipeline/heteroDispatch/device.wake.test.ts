@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ExecRunContext } from '../../types';
 import { dispatchToWakingCliDevice } from './device';
+import { resolveDeviceMessageImages } from './deviceMessageImages';
 import type { PreparedHeteroRun } from './prepare';
 import type { HeteroDispatchDeps, HeteroRun } from './types';
 
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   finalizeHeteroDispatchError: vi.fn(),
   isRunningOnTopic: vi.fn(),
   readDeviceSystemInfo: vi.fn(),
+  resolveAttachmentMetadata: vi.fn(),
   resolveDeviceAgentRunCredential: vi.fn(),
   resolveDeviceDispatchAuthorizationFailure: vi.fn(),
   selectCodexDeviceDispatch: vi.fn(),
@@ -76,6 +78,13 @@ vi.mock('../finalizeHeteroDispatchError', () => ({
   finalizeHeteroDispatchError: mocks.finalizeHeteroDispatchError,
 }));
 
+vi.mock('@/server/services/file', () => ({
+  getFileProxyUrl: (id: string) => 'https://app.example/f/' + id,
+}));
+vi.mock('@/server/services/file/resolveAttachments', () => ({
+  resolveAttachmentMetadata: mocks.resolveAttachmentMetadata,
+}));
+
 const device = { deviceId: 'managed-a', scope: 'personal' as const };
 const run: HeteroRun = {
   agentId: 'agent-1',
@@ -135,6 +144,74 @@ beforeEach(() => {
 });
 
 describe('dispatchToWakingCliDevice', () => {
+  it('resolves an ingested bot image by its message-bound ID before device dispatch', async () => {
+    vi.stubEnv('DEVICE_MESSAGE_IMAGE_TARGET', device.deviceId);
+    try {
+      const { deps } = createDeps();
+      deps.messageModel.queryByIds = vi.fn().mockResolvedValue([
+        {
+          id: run.userMessageId,
+          imageList: [{ id: 'image-1' }],
+          role: 'user',
+          topicId: run.topicId,
+        },
+      ]);
+      mocks.resolveAttachmentMetadata.mockResolvedValue([
+        { id: 'image-1', url: 'https://storage.example/signed' },
+      ]);
+      const alreadySigned = { id: 'web-image', url: 'https://storage.example/already-signed' };
+      await dispatch(deps, {
+        imageList: [{ id: 'image-1', url: 'https://app.example/f/image-1' }, alreadySigned],
+      });
+      await runScheduledWork();
+      expect(mocks.dispatchAgentRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          imageList: [{ id: 'image-1', url: 'https://storage.example/signed' }, alreadySigned],
+        }),
+      );
+      expect(mocks.resolveAttachmentMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({
+          db: deps.db,
+          fileIds: ['image-1'],
+          userId: deps.userId,
+        }),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('does not sign a different message’s image or widen the device scope', async () => {
+    vi.stubEnv('DEVICE_MESSAGE_IMAGE_TARGET', device.deviceId);
+    try {
+      const { deps } = createDeps();
+      const images = [{ id: 'unattached', url: 'https://app.example/f/unattached' }];
+      deps.messageModel.queryByIds = vi
+        .fn()
+        .mockResolvedValue([
+          { imageList: [{ id: 'different-image' }], role: 'user', topicId: run.topicId },
+        ]);
+      await expect(resolveDeviceMessageImages(deps, run, 'other-device', images)).resolves.toBe(
+        images,
+      );
+      await expect(
+        resolveDeviceMessageImages(
+          { ...deps, includeShareVisitor: true },
+          run,
+          device.deviceId,
+          images,
+        ),
+      ).resolves.toBe(images);
+      expect(deps.messageModel.queryByIds).not.toHaveBeenCalled();
+      await expect(resolveDeviceMessageImages(deps, run, device.deviceId, images)).rejects.toThrow(
+        'not attached',
+      );
+      expect(mocks.resolveAttachmentMetadata).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('wakes the device before returning and dispatches only after the response', async () => {
     const { deps, topicModel } = createDeps();
 
