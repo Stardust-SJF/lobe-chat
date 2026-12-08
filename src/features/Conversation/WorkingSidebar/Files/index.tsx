@@ -11,6 +11,7 @@ import {
   Icon,
   Input,
   stopPropagation,
+  toast,
 } from '@lobehub/ui';
 import { cssVar } from '@lobehub/ui/stylex/cssVar.stylex';
 import type { GitStatusEntry } from '@pierre/trees';
@@ -29,6 +30,7 @@ import {
   RotateCwIcon,
   SearchIcon,
   TimerOffIcon,
+  UploadIcon,
   XIcon,
 } from 'lucide-react';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -42,8 +44,10 @@ import { ExplorerTree, getExplorerTreeStyleVars } from '@/features/ExplorerTree'
 import type { ExplorerTreeHandle } from '@/features/ExplorerTree/types';
 import { useWorkspaceAwareNavigate } from '@/features/Workspace/useWorkspaceAwareNavigate';
 import { useClientDataSWR } from '@/libs/swr';
+import { lambdaClient } from '@/libs/trpc/client';
 import { projectFileService } from '@/services/projectFile';
 import { useAgentStore } from '@/store/agent';
+import { useChatStore } from '@/store/chat';
 import { useGlobalStore } from '@/store/global';
 import { isPersistedPartialIndex } from '@/store/projectFile';
 import { useDensityTokens } from '@/styles/density';
@@ -502,6 +506,76 @@ const Files = memo<FilesProps>(
       workingDirectory,
     });
 
+    const activeTopicId = useChatStore((state) => state.activeTopicId);
+    const { data: uploadSupported } = useClientDataSWR(
+      deviceId &&
+        !isSandbox &&
+        typeof window !== 'undefined' &&
+        window.location.protocol === 'https:' &&
+        window.isSecureContext
+        ? ['device-file-upload', deviceId, workingDirectory]
+        : null,
+      () =>
+        lambdaClient.device.getFileUploadSupport.query({ deviceId: deviceId!, workingDirectory }),
+    );
+    const [uploading, setUploading] = useState(false);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const destination = useRef<{
+      deviceId: string;
+      directory: string;
+      topicId?: string;
+      workingDirectory: string;
+    } | null>(null);
+    const pickUpload = useCallback(() => {
+      if (!deviceId || uploading) return;
+      destination.current = {
+        deviceId,
+        directory: actions.uploadDirectory(),
+        topicId: activeTopicId ?? undefined,
+        workingDirectory,
+      };
+      fileInput.current?.click();
+    }, [actions, activeTopicId, deviceId, uploading, workingDirectory]);
+
+    const uploadFile = async (file?: File) => {
+      const target = destination.current;
+      if (!file || !target) return;
+      setUploading(true);
+      try {
+        const { ticket } = await lambdaClient.device.prepareFileUpload.mutate({
+          ...target,
+          name: file.name,
+          size: file.size,
+        });
+        const response = await fetch('/api/device-workspace-upload', {
+          body: file,
+          credentials: 'same-origin',
+          headers: { 'X-Lobe-Upload-Ticket': ticket },
+          method: 'PUT',
+          redirect: 'error',
+        });
+        if (response.status !== 201) {
+          toast.error(
+            t(
+              response.status === 409
+                ? 'workingPanel.files.upload.exists'
+                : 'workingPanel.files.upload.failed',
+            ),
+          );
+          return;
+        }
+        toast.success(t('workingPanel.files.upload.done', { name: file.name }));
+        clearDisplayFilter();
+        await actions
+          .revealUploaded(target.directory.replace(/\/$/, '') + '/' + file.name)
+          .catch(() => toast.error(t('workingPanel.files.feedback.refreshFailed')));
+      } catch {
+        toast.error(t('workingPanel.files.upload.failed'));
+      } finally {
+        setUploading(false);
+      }
+    };
+
     // Tree-level actions live behind "…" so the header keeps room: creating at
     // the project root, refresh, then the ignored-files filter.
     const moreItems = useMemo(
@@ -522,6 +596,17 @@ const Files = memo<FilesProps>(
                 label: t('workingPanel.files.actions.newFolder'),
                 onClick: () => actions.startCreateFromHeader?.('folder'),
               },
+              ...(uploadSupported
+                ? [
+                    {
+                      disabled: uploading,
+                      icon: <UploadIcon size={14} />,
+                      key: 'upload-file',
+                      label: t('workingPanel.files.actions.upload'),
+                      onClick: pickUpload,
+                    },
+                  ]
+                : []),
               { key: 'divider-refresh', type: 'divider' as const },
             ]
           : []),
@@ -541,7 +626,7 @@ const Files = memo<FilesProps>(
           type: 'checkbox' as const,
         },
       ],
-      [actions, hideIgnored, t],
+      [actions, hideIgnored, pickUpload, t, uploadSupported, uploading],
     );
 
     const isEmpty = displayEntries.length === 0;
@@ -584,6 +669,16 @@ const Files = memo<FilesProps>(
 
     return (
       <Flexbox height={'100%'} style={{ overflow: 'hidden' }} width={'100%'}>
+        <input
+          hidden
+          ref={fileInput}
+          type="file"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            void uploadFile(file);
+          }}
+        />
         <div {...stylex.props(styles.subheader)}>
           {searchExpanded ? (
             <div {...stylex.props(styles.search)}>
@@ -633,7 +728,7 @@ const Files = memo<FilesProps>(
             <ActionIcon
               active={hideIgnored}
               icon={EllipsisIcon}
-              loading={actions.refreshing}
+              loading={actions.refreshing || uploading}
               size={'small'}
               title={t('workingPanel.files.actions.more')}
             />

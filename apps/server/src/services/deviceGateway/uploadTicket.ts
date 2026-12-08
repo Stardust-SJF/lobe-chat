@@ -1,0 +1,78 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+export const DEVICE_UPLOAD_LIMIT = 200 * 1024 * 1024;
+
+interface Target {
+  deviceId: string;
+  userId: string;
+  workingDirectory: string;
+  workspaceId?: string | null;
+}
+
+const safePath = (value: string) =>
+  path.posix.isAbsolute(value) &&
+  !/[\\\p{Cc}]/u.test(value) &&
+  value.split('/').every((part) => part !== '.' && part !== '..');
+
+const inside = (root: string, directory: string) => {
+  const relative = path.posix.relative(root, directory);
+  return relative !== '..' && !relative.startsWith('../') && !path.posix.isAbsolute(relative);
+};
+
+export function getDeviceUploadRoot(target: Target) {
+  const root = process.env.DEVICE_FILE_UPLOAD_ROOT;
+  if (
+    !root ||
+    !safePath(root) ||
+    !process.env.DEVICE_FILE_UPLOAD_KEY_FILE ||
+    !process.env.DEVICE_FILE_UPLOAD_OWNER ||
+    target.workspaceId ||
+    target.userId !== process.env.DEVICE_FILE_UPLOAD_OWNER ||
+    target.deviceId !== process.env.DEVICE_FILE_UPLOAD_DEVICE ||
+    !safePath(target.workingDirectory) ||
+    !inside(root, target.workingDirectory)
+  )
+    return;
+  return root;
+}
+
+/** Authorizes one create-only upload to a specific name and directory for two minutes. */
+export function issueDeviceUploadTicket(
+  target: Target & { directory: string; name: string; size: number },
+) {
+  const root = getDeviceUploadRoot(target);
+  const { directory, name, size } = target;
+  if (
+    !root ||
+    !safePath(directory) ||
+    !inside(target.workingDirectory, directory) ||
+    !name ||
+    name === '.' ||
+    name === '..' ||
+    /[/\\\p{Cc}]/u.test(name) ||
+    Buffer.byteLength(name) > 255 ||
+    !Number.isSafeInteger(size) ||
+    size < 0 ||
+    size > DEVICE_UPLOAD_LIMIT
+  ) {
+    throw new Error('File or destination is not available for upload');
+  }
+  const key = readFileSync(process.env.DEVICE_FILE_UPLOAD_KEY_FILE!, 'ascii').trim();
+  if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Upload signing key is unavailable');
+  const relativeFile = path.posix.relative(root, path.posix.join(directory, name));
+  const payload = Buffer.from(
+    JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 120,
+      id: randomUUID(),
+      path: relativeFile,
+      size,
+    }),
+  ).toString('base64url');
+  return (
+    payload +
+    '.' +
+    createHmac('sha256', Buffer.from(key, 'hex')).update(payload).digest('base64url')
+  );
+}

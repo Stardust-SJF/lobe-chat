@@ -11,6 +11,11 @@ import {
   isPathWithinRoot,
   isValidDirectoryName,
 } from '@/server/services/deviceGateway';
+import {
+  DEVICE_UPLOAD_LIMIT,
+  getDeviceUploadRoot,
+  issueDeviceUploadTicket,
+} from '@/server/services/deviceGateway/uploadTicket';
 
 import {
   assertCanUseTopicTargets,
@@ -143,6 +148,30 @@ const resolveAgentClaudeMemoryEnv = async (
 };
 
 export const projectFilesRouter = router({
+  getFileUploadSupport: deviceProcedure
+    .input(workspaceFileInput)
+    .query(({ ctx, input }) =>
+      Boolean(getDeviceUploadRoot({ ...input, userId: ctx.userId, workspaceId: ctx.workspaceId })),
+    ),
+  prepareFileUpload: workspaceFileWriteProcedure
+    .input(
+      z.object({
+        directory: z.string(),
+        name: z.string().min(1).max(255),
+        size: z.number().int().min(0).max(DEVICE_UPLOAD_LIMIT),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await assertDeviceOperable(ctx, input.deviceId, 'upload files');
+      return {
+        ticket: issueDeviceUploadTicket({
+          ...input,
+          userId: ctx.userId,
+          workspaceId: ctx.workspaceId,
+        }),
+      };
+    }),
+
   /**
    * Project file index (tree) for a directory on a remote device, via the
    * device's `getProjectFileIndex` RPC. Powers the Files tab's tree. Returns

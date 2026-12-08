@@ -4556,6 +4556,11 @@ export default {
   'workingPanel.files.actions.duplicate': 'Duplicate',
   'workingPanel.files.actions.more': 'More',
   'workingPanel.files.actions.moveToTrash': 'Move to {{trash}}',
+  'workingPanel.files.actions.upload': 'Upload to current folder…',
+  'workingPanel.files.upload.done': 'Uploaded {{name}}',
+  'workingPanel.files.upload.exists': 'A file with this name already exists.',
+  'workingPanel.files.upload.failed':
+    'Upload failed. Check the destination and file size (maximum 200 MiB).',
   'workingPanel.files.actions.newFile': 'New File…',
   'workingPanel.files.actions.newFolder': 'New Folder…',
   'workingPanel.files.actions.openInSystem': 'Open in System',

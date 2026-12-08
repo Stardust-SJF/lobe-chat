@@ -400,13 +400,14 @@ export const useFileTreeActions = ({
     [deletedPaths, expandedIds, isMac, isSandbox, openNode, ops, treeRef],
   );
 
-  // Header "New" menu: into the selected folder, next to a selected file, or at the root.
+  const selectedFolder = useCallback(() => {
+    const [selectedId] = treeRef.current?.getSelectedIds() ?? [];
+    return targetFolderId(selectedId ? nodeById.get(selectedId) : null);
+  }, [nodeById, treeRef]);
+
   const startCreateFromHeader = useCallback(
-    (kind: ExplorerTreeEntryKind) => {
-      const [selectedId] = treeRef.current?.getSelectedIds() ?? [];
-      startCreate(targetFolderId(selectedId ? nodeById.get(selectedId) : null), kind);
-    },
-    [nodeById, startCreate, treeRef],
+    (kind: ExplorerTreeEntryKind) => startCreate(selectedFolder(), kind),
+    [selectedFolder, startCreate],
   );
 
   // A persistent sandbox instance's files live in the execution plane, and
@@ -427,6 +428,8 @@ export const useFileTreeActions = ({
     onMove: ops.move,
     pendingCreate: !!pendingCreate,
     refresh: ops.refresh,
+    revealUploaded: ops.revealUploaded,
+    uploadDirectory: () => ops.toAbsolute(folderRel(selectedFolder())),
     refreshing: ops.refreshing,
     startCreateFromHeader: isSandbox ? undefined : startCreateFromHeader,
     validateName: ops.validateName,

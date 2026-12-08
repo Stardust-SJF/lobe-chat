@@ -21,6 +21,7 @@ export const AUDITED_DEVICE_OPERATIONS: ReadonlySet<string> = new Set([
   'listProjectDirectory',
   'moveProjectFiles',
   'openTunnel',
+  'prepareFileUpload',
   'readExternalAssetForPublish',
   'renameProjectFile',
   'revertGitFile',

@@ -660,5 +660,6 @@ export const useFileOperations = ({
     trash,
     trashName,
     validateName,
+    revealUploaded: (path: string) => afterWrite({ id: toEntryId(toRelative(path), false) }),
   };
 };
